@@ -215,7 +215,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.39.3';
+const VERSION = '0.40.0';
 const K = 'sh41.';
 const FORMS = {
  "version": 1,
@@ -5498,7 +5498,7 @@ function saveDrafts() {
 
 // ----------------------------------------------------------- start
 async function start() {
-  if (S.list && !S.list.site && !(S.list.v >= LIST_V)) { S.list = null; keep('list', null); S.oldList = true; }
+  if (S.list && !S.list.site && !(S.list.v >= LIST_V && S.list.sealed)) { S.list = null; keep('list', null); S.oldList = true; }   // v0.40: only a locked list stays
   await Box.init(); await reloadBox();
   $('listIn').onchange = e => { const f = e.target.files && e.target.files[0]; if (f) readList(f); };
   if ('serviceWorker' in navigator && /^https:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -5509,7 +5509,7 @@ async function start() {
   if (!S.name) return isSite() ? drawWho() : drawLogin();
   go('home');
   if (!Box.kept) toast('This phone does not keep photos if you close the page: make the WhatsApp file before you close it.', true);
-  if (S.oldList) toast('The contract list on this phone is old and was removed. Open the link of your site that the supervisor sent.', true);
+  if (S.oldList) toast('The contract list on this phone is old and was removed. Technicians: open the link of your site. Office: load the new list (it asks for the list password).', true);
 }
 
 /** The list of contracts and visits: the SiteHub_phone_list.json file the office sent on WhatsApp. */
@@ -5517,17 +5517,45 @@ function readList(file) {
   const r = new FileReader();
   r.onload = () => {
     let j = null; try { j = JSON.parse(r.result); } catch (e) { }
-    if (!j || !Array.isArray(j.contracts)) return toast('This is not the list file. Open SiteHub_phone_list.json that the office sent.', true);
-    if (!(j.v >= LIST_V)) return toast('This list is old and does not work any more. Technicians: open the link of your site. Office: take the new list from Site Hub.', true);
-    S.list = j; keep('office', null);
-    if (!keep('list', j)) toast('The list is too big for phone storage: it will be lost if you close the page.', true);
-    if (S.contract) S.contract = contracts().find(c => pnKey(c.pn) === pnKey(S.contract.pn)) || (S.contract.manual ? S.contract : null);
-    if (S.contract && S.visit) S.visit = S.contract.visits.find(v => v.no === S.visit.no) || (S.contract.manual ? S.visit : null);
-    toast(`List loaded: ${j.contracts.length} contracts`);
-    reloadBox().then(draw, draw);
+    // v0.40: Site Hub locks the list with the admin's password; an open list (from before) is not taken
+    if (j && j.kind === 'sitehub-list' && j.v === 3) return askListPw(j);
+    if (j && Array.isArray(j.contracts)) return toast('This list is old and does not work any more. Technicians: open the link of your site. Office: take the new list from Site Hub (it is locked with the list password).', true);
+    toast('This is not the list file. Open SiteHub_phone_list.json that Site Hub wrote.', true);
   };
   r.onerror = () => toast('Could not read the file', true);
   r.readAsText(file);
+}
+/** v0.40: the locked list (PBKDF2-SHA256 → AES-GCM, the same steps as Site Hub). Null with a wrong password. */
+async function openList(j, pw) {
+  const sub = window.crypto && window.crypto.subtle;
+  if (!sub) throw new Error('nocrypto');
+  const base = await sub.importKey('raw', utf8(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await sub.deriveKey({ name: 'PBKDF2', salt: unb64u(j.s), iterations: j.i, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  try { return JSON.parse(new TextDecoder().decode(await sub.decrypt({ name: 'AES-GCM', iv: unb64u(j.n) }, key, unb64u(j.d)))); }
+  catch (e) { return null; }
+}
+function askListPw(j, bad) {
+  dialog(`<h3>List password</h3><p class="muted">${bad ? '<b style="color:var(--red)">Wrong password.</b> ' : ''}The password the admin set in Site Hub (Phone photos).</p>
+    <label class="field"><input id="lpw" type="password" class="ltr" autocomplete="off"></label>
+    <div class="actions"><button class="btn sm" data-o="x">Cancel</button><button class="btn pri" data-o="ok" id="lpwGo">Open the list</button></div>`, async b => {
+    if (b.dataset.o !== 'ok') return;
+    const pw = $('lpw').value;
+    if (!pw) return askListPw(j);
+    let l = null;
+    try { l = await openList(j, pw); } catch (e) { return toast('This browser can not open a locked list: use Chrome or Safari.', true); }
+    if (!l || !Array.isArray(l.contracts)) return askListPw(j, true);
+    if (!(l.v >= LIST_V)) return toast('This list is old. Take the new list from Site Hub.', true);
+    useList(l);
+  });
+  const i = $('lpw'); if (i) { i.onkeydown = e => { if (e.key === 'Enter') $('lpwGo').click(); }; setTimeout(() => i.focus(), 30); }
+}
+function useList(j) {
+  j.sealed = true; S.list = j; keep('office', null);
+  if (!keep('list', j)) toast('The list is too big for phone storage: it will be lost if you close the page.', true);
+  if (S.contract) S.contract = contracts().find(c => pnKey(c.pn) === pnKey(S.contract.pn)) || (S.contract.manual ? S.contract : null);
+  if (S.contract && S.visit) S.visit = S.contract.visits.find(v => v.no === S.visit.no) || (S.contract.manual ? S.visit : null);
+  toast(`List loaded: ${j.contracts.length} contracts`);
+  reloadBox().then(draw, draw);
 }
 const pickList = () => { const i = $('listIn'); i.value = ''; i.click(); };
 
@@ -5579,7 +5607,7 @@ async function takeSite(text) {
   const p = await readSite(text);
   if (!p) { toast('This is not a site link. Ask the supervisor to send it again.', true); return false; }
   // v0.39.3: the office's phone opening a link (to try it) keeps its list aside: "Back to the office list" brings it back
-  if (S.list && !S.list.site && S.list.v >= LIST_V) { keep('office', { list: S.list, name: S.name }); }
+  if (S.list && !S.list.site && S.list.v >= LIST_V && S.list.sealed) { keep('office', { list: S.list, name: S.name }); }
   S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c] };
   keep('list', S.list);
   S.contract = p.c; S.visit = p.c.visits[0]; S.paste = false;
@@ -5632,7 +5660,7 @@ async function sendSite() {
   if (!ts.length) return toast('Pick the technicians of this visit', true);
   if (!c || !v) return toast('Pick the site and the visit', true);
   const r = await siteLink(ts, c, v);
-  if (!r.link) return toast('This site is too big for a link. Send the list file this time.', true);
+  if (!r.link) return toast('This site is too big for a link.', true);
   const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`;
   S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link };
   if (navigator.share) { try { await navigator.share({ text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
