@@ -215,7 +215,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.39.2';
+const VERSION = '0.39.3';
 const K = 'sh41.';
 const FORMS = {
  "version": 1,
@@ -5519,7 +5519,7 @@ function readList(file) {
     let j = null; try { j = JSON.parse(r.result); } catch (e) { }
     if (!j || !Array.isArray(j.contracts)) return toast('This is not the list file. Open SiteHub_phone_list.json that the office sent.', true);
     if (!(j.v >= LIST_V)) return toast('This list is old and does not work any more. Technicians: open the link of your site. Office: take the new list from Site Hub.', true);
-    S.list = j;
+    S.list = j; keep('office', null);
     if (!keep('list', j)) toast('The list is too big for phone storage: it will be lost if you close the page.', true);
     if (S.contract) S.contract = contracts().find(c => pnKey(c.pn) === pnKey(S.contract.pn)) || (S.contract.manual ? S.contract : null);
     if (S.contract && S.visit) S.visit = S.contract.visits.find(v => v.no === S.visit.no) || (S.contract.manual ? S.visit : null);
@@ -5578,6 +5578,8 @@ async function readSite(text) {
 async function takeSite(text) {
   const p = await readSite(text);
   if (!p) { toast('This is not a site link. Ask the supervisor to send it again.', true); return false; }
+  // v0.39.3: the office's phone opening a link (to try it) keeps its list aside: "Back to the office list" brings it back
+  if (S.list && !S.list.site && S.list.v >= LIST_V) { keep('office', { list: S.list, name: S.name }); }
   S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c] };
   keep('list', S.list);
   S.contract = p.c; S.visit = p.c.visits[0]; S.paste = false;
@@ -5587,6 +5589,11 @@ async function takeSite(text) {
   if (p.ns.length === 1 || mine) { S.name = mine || p.ns[0]; keep('name', S.name); toast(`Your site: ${p.c.name} · visit #${S.visit.no}`); go('what'); }
   else { S.name = ''; keep('name', ''); drawWho(); }
   return true;
+}
+function backToOffice() {
+  const o = load('office', null); if (!o || !o.list) return;
+  S.list = o.list; keep('list', S.list); if (o.name) { S.name = o.name; keep('name', S.name); }
+  keep('office', null); S.contract = null; S.visit = null; toast('The office list is back'); go('home');
 }
 /** The technicians of the visit: who is this phone? (only names of this visit, nobody types a name) */
 function drawWho() {
@@ -5702,13 +5709,15 @@ const SCREENS = {
         ${S.list && !isSite() ? `<button class="choice" id="hAssign">${SVG.send}<span><b>Send a visit to its team</b><small>Pick the technicians and the site: one WhatsApp link, each picks his name</small></span></button>` : ''}
         ${dr ? `<button class="choice" id="hDrafts">${SVG.list}<span><b>Continue a checklist</b><small>${dr} open</small></span></button>` : ''}
         ${rd ? '' : `<button class="choice" id="hSend2">${SVG.send}<span><b>Send to office</b><small>Nothing is waiting now</small></span></button>`}
-        ${isSite() ? `<p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? Open his link${S.paste ? '' : ', or <button class="link" id="hPaste">Paste my site</button>'}.</p>${S.paste ? pasteHtml() : ''}`
+        ${isSite() ? `${load('office', null) ? `<button class="choice" id="hOffice">${SVG.left}<span><b>Back to the office list</b><small>This phone had the contract list before you opened a site link</small></span></button>` : ''}
+          <p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? Open his link${S.paste ? '' : ', or <button class="link" id="hPaste">Paste my site</button>'}. · <button class="link" id="hList">Load the list (office)</button></p>${S.paste ? pasteHtml() : ''}`
           : `<p class="muted small" style="margin:18px 4px 0">${S.list ? `Contract list from ${esc(day(S.list.madeAt) || '?')} · ${contracts().length} contracts.` : 'No contract list on this phone yet.'}
           <button class="link" id="hList">${S.list ? 'Load a newer list' : 'Load the list (office)'}</button></p>${S.paste ? pasteHtml() : ''}`}
         <p class="muted small" style="margin:0 4px">The page works without internet. Everything stays on this phone until you send it.</p>`,
       wire: () => {
         const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
         on('hStart', () => go('contract')); on('hAssign', () => go('assign')); on('hPaste', pasteSite); wirePaste();
+        on('hOffice', backToOffice);
         on('hSite', () => { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; go('what'); });
         ['hSend', 'hSend2'].forEach(id => { const b = $(id); if (b) b.onclick = () => go('send'); });
         const hd = $('hDrafts'); if (hd) hd.onclick = () => go('drafts');
