@@ -155,6 +155,8 @@ dialog h3{margin:0 0 8px;font-size:17px}
 .navbar .in{max-width:980px;margin:auto;display:flex;align-items:center;gap:10px}
 .navbar .in>*{flex:1}
 .navbar .btn.big{min-width:0}
+.btn.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted)}
+.techs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px} .tech{display:inline-flex;gap:2px;align-items:center} .tech .ghost{padding:4px 6px;min-width:0}
 .choice{display:flex;align-items:center;gap:14px;width:100%;text-align:start;border:1px solid var(--line);background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;min-height:84px;margin-bottom:12px}
 .choice>svg{width:30px;height:30px;flex:none;color:var(--acc)}
 .choice b{display:block;font-size:17px}
@@ -213,7 +215,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.38.0';
+const VERSION = '0.39.2';
 const K = 'sh41.';
 const FORMS = {
  "version": 1,
@@ -5475,11 +5477,16 @@ const S = {
   name: load('name', ''),
   list: load('list', null), forms: FORMS,
   recent: load('recent', []), drafts: load('drafts', {}), lastZip: load('lastZip', null),
+  techs: load('techs', []), as: { techs: [], pn: '', visit: '', q: '' }, paste: false,
   screen: 'home', flash: null, byHand: false, pics: {}, contract: null, visit: null, edit: null, box: null, q: '',
 };
 const forms = () => (S.forms && S.forms.templates) || [];
 const form = key => forms().find(t => t.key === key);
 const contracts = () => (S.list && S.list.contracts) || [];
+// v0.39: a technician's phone holds only the site the supervisor sent (a link), not the list
+const isSite = () => !!(S.list && S.list.site);
+// v0.39.2: lists of Site Hub before 0.39.2 (v 1) went to the technicians: the page drops them, only a new list works
+const LIST_V = 2;
 
 function saveDrafts() {
   // a phone keeps 5 MB: drafts sent more than 30 days ago go first
@@ -5491,12 +5498,18 @@ function saveDrafts() {
 
 // ----------------------------------------------------------- start
 async function start() {
+  if (S.list && !S.list.site && !(S.list.v >= LIST_V)) { S.list = null; keep('list', null); S.oldList = true; }
   await Box.init(); await reloadBox();
   $('listIn').onchange = e => { const f = e.target.files && e.target.files[0]; if (f) readList(f); };
   if ('serviceWorker' in navigator && /^https:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (!S.name) return drawLogin();
+  if (/#a=/.test(location.hash)) {
+    const raw = location.hash; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+    if (await takeSite(raw)) return;
+  }
+  if (!S.name) return isSite() ? drawWho() : drawLogin();
   go('home');
   if (!Box.kept) toast('This phone does not keep photos if you close the page: make the WhatsApp file before you close it.', true);
+  if (S.oldList) toast('The contract list on this phone is old and was removed. Open the link of your site that the supervisor sent.', true);
 }
 
 /** The list of contracts and visits: the SiteHub_phone_list.json file the office sent on WhatsApp. */
@@ -5505,6 +5518,7 @@ function readList(file) {
   r.onload = () => {
     let j = null; try { j = JSON.parse(r.result); } catch (e) { }
     if (!j || !Array.isArray(j.contracts)) return toast('This is not the list file. Open SiteHub_phone_list.json that the office sent.', true);
+    if (!(j.v >= LIST_V)) return toast('This list is old and does not work any more. Technicians: open the link of your site. Office: take the new list from Site Hub.', true);
     S.list = j;
     if (!keep('list', j)) toast('The list is too big for phone storage: it will be lost if you close the page.', true);
     if (S.contract) S.contract = contracts().find(c => pnKey(c.pn) === pnKey(S.contract.pn)) || (S.contract.manual ? S.contract : null);
@@ -5517,14 +5531,123 @@ function readList(file) {
 }
 const pickList = () => { const i = $('listIn'); i.value = ''; i.click(); };
 
+// ----------------------------------------------------------- v0.39: the supervisor sends each technician his site (a link)
+// The link carries the site itself (the contract with that visit only, packed), so no list file goes to the technicians:
+// the page opens on that visit and shows nothing else. Nothing goes to a server: the data is after the #.
+async function packBytes(bytes, Stream) {
+  const cs = new Stream('deflate-raw'), wr = cs.writable.getWriter();
+  wr.write(bytes).catch(() => {}); wr.close().catch(() => {});
+  const rd = cs.readable.getReader(), parts = []; let n = 0;
+  for (;;) { const { value, done } = await rd.read(); if (done) break; parts.push(value); n += value.length; }
+  const out = new Uint8Array(n); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
+  return out;
+}
+const b64u = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = t => { const b = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const LINK_MAX = 60000;     // a WhatsApp message holds 65536 letters
+
+async function siteData(p) {
+  const json = utf8(JSON.stringify(p));
+  if (typeof CompressionStream === 'function') { try { return '1.' + b64u(await packBytes(json, CompressionStream)); } catch (e) { } }
+  return '0.' + b64u(json);
+}
+/** The link of a visit: the names of its technicians (each picks his own when he opens it), the contract with that visit only,
+ *  the team code and the forms' references. One link for the whole team of the visit (their WhatsApp group). */
+async function siteLink(techs, c, v) {
+  const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
+  const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
+  const base = location.href.split('#')[0];
+  let data = await siteData(p), cut = '';
+  if (base.length + data.length > LINK_MAX) { (one.visits[0].ck || []).forEach(x => { delete x.a; delete x.h; }); data = await siteData(p); cut = 'answers'; }
+  if (base.length + data.length > LINK_MAX) { delete one.pre; data = await siteData(p); cut = 'devices'; }
+  if (base.length + data.length > LINK_MAX) return { link: '', cut: 'all' };
+  return { link: base + '#a=' + data, cut };
+}
+async function readSite(text) {
+  const m = /#a=([01])\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
+  try {
+    let u = unb64u(m[2]);
+    if (m[1] === '1') { if (typeof DecompressionStream !== 'function') return null; u = await packBytes(u, DecompressionStream); }
+    const p = JSON.parse(new TextDecoder().decode(u));
+    if (p && p.n && !p.ns) p.ns = [p.n];
+    if (p && Array.isArray(p.ns)) p.ns = p.ns.map(x => String(x || '').trim().slice(0, 30)).filter(Boolean);
+    return p && p.v === 1 && p.ns && p.ns.length && p.c && Array.isArray(p.c.visits) && p.c.visits.length === 1 ? p : null;
+  } catch (e) { return null; }
+}
+/** A site link opened (or pasted): the phone becomes this technician's, on this visit only. */
+async function takeSite(text) {
+  const p = await readSite(text);
+  if (!p) { toast('This is not a site link. Ask the supervisor to send it again.', true); return false; }
+  S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c] };
+  keep('list', S.list);
+  S.contract = p.c; S.visit = p.c.visits[0]; S.paste = false;
+  await reloadBox();
+  // one name: his; his name already on this phone and in the team: kept; else he picks his name from the team of the visit
+  const mine = p.ns.find(x => x.toLowerCase() === (S.name || '').toLowerCase());
+  if (p.ns.length === 1 || mine) { S.name = mine || p.ns[0]; keep('name', S.name); toast(`Your site: ${p.c.name} · visit #${S.visit.no}`); go('what'); }
+  else { S.name = ''; keep('name', ''); drawWho(); }
+  return true;
+}
+/** The technicians of the visit: who is this phone? (only names of this visit, nobody types a name) */
+function drawWho() {
+  S.screen = 'who';
+  const ns = (S.list && S.list.names) || [], c = contracts()[0];
+  $('app').innerHTML = `<header><div class="bar"><div class="logo">${SVG.cam}</div><div class="sp"><h1>Who are you?</h1><small>${esc(c.name)} · visit #${esc(c.visits[0].no)}</small></div></div></header>
+  <main><p class="muted" style="margin:0 4px 10px">Pick your name. It goes on your photos and checklists.</p>
+    <div id="whoList">${ns.map(n => `<button class="choice ${n === S.name ? 'pri' : ''}" data-me="${esc(n)}"><span><b>${esc(n)}</b></span></button>`).join('')}</div></main>`;
+  $('whoList').onclick = e => { const b = e.target.closest('[data-me]'); if (!b) return; S.name = b.dataset.me; keep('name', S.name); toast(`Hi ${S.name}`); S.contract = contracts()[0]; S.visit = S.contract.visits[0]; go('what'); };
+}
+/** iPhone: a link opens in Safari, not in the page on the home screen, so the technician copies it and pastes it here. */
+async function pasteSite() {
+  let t = '';
+  try { if (navigator.clipboard && navigator.clipboard.readText) t = await navigator.clipboard.readText(); } catch (e) { }
+  if (/#a=/.test(t)) return takeSite(t);
+  S.paste = true; draw(); setTimeout(() => $('pasteIn') && $('pasteIn').focus(), 30);
+}
+const pasteHtml = () => `<div class="card" id="pasteCard"><label class="field"><span>Paste the link the supervisor sent (hold the link in WhatsApp, Copy)</span>
+    <textarea id="pasteIn" class="ltr" rows="3"></textarea></label><div class="actions"><button class="btn pri" id="pasteGo">Open my site</button></div></div>`;
+function wirePaste() {
+  const g = $('pasteGo'); if (g) g.onclick = () => { const t = $('pasteIn').value; if (!/#a=/.test(t)) return toast('Paste the whole link', true); takeSite(t); };
+}
+
+/** The supervisor's technicians: typed on his phone, kept on it. */
+function addTech(name) {
+  name = (name || '').trim().slice(0, 30); if (!name) return toast('Type the name', true);
+  if (S.techs.some(t => t.toLowerCase() === name.toLowerCase())) return toast('This name is in the list', true);
+  S.techs = S.techs.concat([name]).sort((a, b) => a.localeCompare(b)); keep('techs', S.techs); S.as.techs = S.as.techs.concat([name]); draw();
+}
+function dropTech(name) { S.techs = S.techs.filter(t => t !== name); keep('techs', S.techs); S.as.techs = S.as.techs.filter(t => t !== name); draw(); }
+function pickTech(name) { const a = S.as; a.techs = a.techs.includes(name) ? a.techs.filter(t => t !== name) : a.techs.concat([name]); draw(); }
+
+async function sendSite() {
+  const c = contracts().find(x => x.pn === S.as.pn), v = c && c.visits.find(x => x.no === S.as.visit);
+  const ts = S.techs.filter(t => S.as.techs.includes(t));
+  if (!ts.length) return toast('Pick the technicians of this visit', true);
+  if (!c || !v) return toast('Pick the site and the visit', true);
+  const r = await siteLink(ts, c, v);
+  if (!r.link) return toast('This site is too big for a link. Send the list file this time.', true);
+  const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`;
+  S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link };
+  if (navigator.share) { try { await navigator.share({ text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); draw();
+}
+async function copySite() {
+  const l = S.as.last && S.as.last.link; if (!l) return;
+  try { await navigator.clipboard.writeText(l); toast('Link copied'); } catch (e) { toast('Could not copy: hold the link and copy it', true); }
+}
+
 function drawLogin() {
   S.screen = 'login';
   $('app').innerHTML = `<header><div class="bar"><div class="logo">${SVG.cam}</div><div><h1>Site Hub</h1><small>Visit photos and checklists</small></div></div></header>
   <main><div class="card" style="max-width:460px;margin:30px auto">
     <h2>Hello 👋</h2>
-    <p class="muted" style="margin-top:-4px">Type your name. It goes on your photos and checklists. You type it only once on this phone.</p>
+    <p class="muted" style="margin-top:-4px"><b>Technician:</b> open the link of your site that the supervisor sent on WhatsApp. On an iPhone, copy the link and press:</p>
+    <div class="actions" style="justify-content:flex-start"><button class="btn pri" id="lPaste">Paste my site</button></div>
+    ${S.paste ? pasteHtml() : ''}
+    <p class="muted" style="margin-top:18px"><b>Office / supervisor:</b> type your name. It goes on your photos and checklists. You type it only once on this phone.</p>
     <label class="field"><span>Your name</span><input id="lName" autocomplete="name" value="${esc(S.name)}" maxlength="30"></label>
-    <div class="actions"><button class="btn pri big" id="lGo">Start</button></div></div></main>`;
+    <div class="actions"><button class="btn big" id="lGo">Start</button></div></div></main>`;
+  $('lPaste').onclick = pasteSite; wirePaste();
   $('lGo').onclick = () => {
     const name = $('lName').value.trim();
     if (!name) return toast('Type your name', true);
@@ -5539,17 +5662,19 @@ const FLOW_NAMES = ['Contract', 'Visit', 'Work', 'Send'];
 function go(screen) { S.screen = screen; S.edit = null; window.scrollTo(0, 0); draw(); if (screen === 'send') loadMine(); }
 function draw() {
   if (S.screen === 'login') return drawLogin();
+  if (S.screen === 'who' || (isSite() && !S.name)) return drawWho();
   if (S.edit) return drawEditor();
+  if (isSite() && (S.screen === 'contract' || S.screen === 'visit' || S.screen === 'assign')) { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; S.screen = 'what'; }
   const f = SCREENS[S.screen] || SCREENS.home, v = f();
   const at = FLOW.indexOf(S.screen === 'forms' ? 'what' : S.screen);
   $('app').innerHTML = `<header><div class="bar">
       ${S.screen === 'home' ? `<div class="logo">${SVG.cam}</div>` : `<button class="pen big-back" id="topBack" aria-label="Back">${SVG.left}</button>`}
       <div class="sp"><h1>${esc(v.title)}</h1>${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div>
-      ${S.screen === 'home' ? `<button class="who" id="who">${esc(S.name)}<br><span class="small">Change</span></button>` : ''}</div>
+      ${S.screen === 'home' ? (isSite() ? ((S.list.names || []).length > 1 ? `<button class="who" id="who">${esc(S.name)}<br><span class="small">Change</span></button>` : `<span class="who">${esc(S.name)}</span>`) : `<button class="who" id="who">${esc(S.name)}<br><span class="small">Change</span></button>`) : ''}</div>
     ${at >= 0 ? `<div class="stepper">${FLOW_NAMES.map((n, i) => `<span class="${i < at ? 'done' : i === at ? 'on' : ''}"><i class="n">${i < at ? '✓' : i + 1}</i>${n}</span>`).join('')}</div>` : ''}</header>
   <main>${v.html}</main>${v.bar || ''}`;
   const tb = $('topBack'); if (tb) tb.onclick = () => go(v.back || 'home');
-  const wh = $('who'); if (wh) wh.onclick = drawLogin;
+  const wh = $('who'); if (wh) wh.onclick = isSite() ? drawWho : drawLogin;
   if (v.wire) v.wire();
 }
 
@@ -5571,17 +5696,23 @@ const SCREENS = {
       title: 'Site Hub', sub: 'Hi ' + S.name,
       html: `${rd ? `<div class="card hl"><b class="n">${rd}</b> ${rd === 1 ? 'thing is' : 'things are'} ready to send to the office.
           <div class="actions"><button class="btn pri" id="hSend">${SVG.send}Send to office</button></div></div>` : ''}
-        <button class="choice pri" id="hStart">${SVG.cam}<span><b>Start a visit</b><small>Pick the contract and the visit, then fill the checklists (with their photos)</small></span></button>
+        ${isSite() ? `<button class="choice pri" id="hSite">${SVG.list}<span><b>My site: ${esc(contracts()[0].name)}</b><small>${esc(pnShow(contracts()[0].pn))} · visit #${esc(contracts()[0].visits[0].no)} · sent by ${esc(S.list.madeBy || 'the office')} on ${esc(day(S.list.madeAt))}</small></span></button>`
+          : S.list ? `<button class="choice pri" id="hStart">${SVG.cam}<span><b>Start a visit</b><small>Pick the contract and the visit, then fill the checklists (with their photos)</small></span></button>`
+          : `<div class="card"><b>Open the link of your site</b><p class="muted small" style="margin:4px 0 8px">The supervisor sends it on WhatsApp. On an iPhone, copy the link and press:</p><button class="btn pri" id="hPaste">Paste my site</button></div>`}
+        ${S.list && !isSite() ? `<button class="choice" id="hAssign">${SVG.send}<span><b>Send a visit to its team</b><small>Pick the technicians and the site: one WhatsApp link, each picks his name</small></span></button>` : ''}
         ${dr ? `<button class="choice" id="hDrafts">${SVG.list}<span><b>Continue a checklist</b><small>${dr} open</small></span></button>` : ''}
         ${rd ? '' : `<button class="choice" id="hSend2">${SVG.send}<span><b>Send to office</b><small>Nothing is waiting now</small></span></button>`}
-        <p class="muted small" style="margin:18px 4px 0">${S.list ? `Contract list from ${esc(day(S.list.madeAt) || '?')} · ${contracts().length} contracts.` : 'No contract list on this phone yet.'}
-          <button class="link" id="hList">${S.list ? 'Load a newer list' : 'Load the list'}</button></p>
+        ${isSite() ? `<p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? Open his link${S.paste ? '' : ', or <button class="link" id="hPaste">Paste my site</button>'}.</p>${S.paste ? pasteHtml() : ''}`
+          : `<p class="muted small" style="margin:18px 4px 0">${S.list ? `Contract list from ${esc(day(S.list.madeAt) || '?')} · ${contracts().length} contracts.` : 'No contract list on this phone yet.'}
+          <button class="link" id="hList">${S.list ? 'Load a newer list' : 'Load the list (office)'}</button></p>${S.paste ? pasteHtml() : ''}`}
         <p class="muted small" style="margin:0 4px">The page works without internet. Everything stays on this phone until you send it.</p>`,
       wire: () => {
-        $('hStart').onclick = () => go('contract');
+        const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+        on('hStart', () => go('contract')); on('hAssign', () => go('assign')); on('hPaste', pasteSite); wirePaste();
+        on('hSite', () => { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; go('what'); });
         ['hSend', 'hSend2'].forEach(id => { const b = $(id); if (b) b.onclick = () => go('send'); });
         const hd = $('hDrafts'); if (hd) hd.onclick = () => go('drafts');
-        $('hList').onclick = pickList;
+        on('hList', pickList);
       },
     };
   },
@@ -5593,9 +5724,7 @@ const SCREENS = {
         <div class="list" id="ctList">${ctList()}</div>
         <p class="muted small" style="margin:10px 4px 0">Not in the list? <button class="link" id="listBtn2">Load a newer list</button> or <button class="link" id="byHand">type the P#</button></p>
         ${S.byHand ? manualHtml() : ''}`
-      : `<div class="warn">There is no contract list on this phone. Open the file <b>SiteHub_phone_list.json</b> that the office sent on WhatsApp (download it first).</div>
-        <div class="actions"><button class="btn pri big" id="listBtn">Load the list</button></div>
-        <p class="muted small" style="margin:18px 4px 4px">Or type the P# and the visit number:</p>${manualHtml()}`,
+      : `<div class="warn">No site on this phone. Open the link of your site that the supervisor sent on WhatsApp.</div>`,
     wire: () => {
       const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
       on('listBtn', pickList); on('listBtn2', pickList);
@@ -5627,7 +5756,7 @@ const SCREENS = {
     const c = S.contract, v = S.visit, here = ready().filter(x => pnKey(x.pn) === pnKey(c.pn) && x.visit === v.no);
     const ck = here.filter(x => x.kind === 'checklist').length;
     return {
-      title: 'Step 3: Work', sub: vName() + (c.name && !c.manual ? ' · ' + c.name : ''), back: c.manual ? 'contract' : 'visit',
+      title: 'Step 3: Work', sub: vName() + (c.name && !c.manual ? ' · ' + c.name : ''), back: isSite() ? 'home' : c.manual ? 'contract' : 'visit',
       html: `${S.flash ? `<div class="card ok-card"><div class="big">${SVG.ok}</div><b>${esc(S.flash)}</b></div>` : ''}
         <p class="muted" style="margin:0 4px 10px">What do you want to do now?</p>
         <button class="choice pri" id="wForms">${SVG.list}<span><b>Fill a checklist</b><small>${ck ? ck + ' ready on this visit' : 'The service checklists, with their photos'}</small></span></button>
@@ -5636,6 +5765,36 @@ const SCREENS = {
         S.flash = null;
         $('wForms').onclick = () => go('forms');
         $('wSend').onclick = () => go('send');
+      },
+    };
+  },
+
+  // ---- v0.39: the supervisor sends a technician his site
+  assign: () => {
+    const a = S.as, c = contracts().find(x => x.pn === a.pn), q = a.q.trim().toLowerCase(), qk = pnKey(q);
+    const cs = c ? [] : contracts().filter(x => !q || (qk && pnKey(x.pn).includes(qk)) || (x.name + ' ' + (x.customer || '')).toLowerCase().includes(q)).slice(0, 40);
+    const l = a.last;
+    return {
+      title: 'Send a visit to its team', sub: 'They see only this site', back: 'home',
+      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'answers' ? '<p class="small muted">The checklists in progress were too big for the link: he starts them empty, and Site Hub joins both.</p>' : l.cut === 'devices' ? '<p class="small muted">The site was too big for the link: his checklists start empty.</p>' : ''}
+          <div class="actions"><button class="btn sm" id="aCopy">Copy the link</button></div></div>` : ''}
+        <div class="card"><b>1. Technicians of this visit</b> <span class="muted small">(one or more)</span>
+          <div class="techs" id="aTechs">${S.techs.map(t => `<span class="tech ${a.techs.includes(t) ? 'on' : ''}"><button class="btn sm ${a.techs.includes(t) ? 'pri' : ''}" data-tech="${esc(t)}">${esc(t)}</button><button class="btn sm ghost" data-techx="${esc(t)}" aria-label="Remove ${esc(t)}">${SVG.x}</button></span>`).join('') || '<p class="muted small">No names yet: add your technicians once, they are kept on this phone.</p>'}</div>
+          <div style="display:flex;gap:8px;margin-top:8px"><input id="aName" class="ltr" maxlength="30" placeholder="New technician's name" style="flex:1"><button class="btn" id="aAdd">Add</button></div></div>
+        <div class="card"><b>2. Site</b>
+          ${c ? `<div class="row"><div class="t"><b>${esc(c.name)}</b><span class="small muted">${esc(pnShow(c.pn))}${c.customer ? ' · ' + esc(c.customer) : ''}</span></div><button class="btn sm" id="aOther">Change</button></div>
+              <p class="muted small" style="margin:10px 0 6px">Visit:</p><div class="visits">${c.visits.map(v => `<button class="vb ${v.state} ${a.visit === v.no ? 'on' : ''}" data-av="${esc(v.no)}"><b>Visit #${esc(v.no)}</b><span class="n">${esc(day(v.date))}</span><span class="st">${STATE[v.state] || ''}</span></button>`).join('') || '<p class="muted small">No visits on this contract.</p>'}</div>`
+            : `<label class="search">${SVG.search}<input id="aQ" type="search" autocomplete="off" placeholder="Type the P#, site or customer" value="${esc(a.q)}"></label>
+              <div class="list" id="aList">${cs.map(x => `<button class="ct" data-apn="${esc(x.pn)}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join('')}</div>`}</div>`,
+      bar: bar('<span></span>', `<button class="btn pri big" id="aSend">${SVG.send}Send on WhatsApp</button>`),
+      wire: () => {
+        const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+        on('aAdd', () => addTech($('aName').value)); on('aSend', sendSite); on('aCopy', copySite);
+        on('aOther', () => { a.pn = ''; a.visit = ''; draw(); });
+        $('aTechs').onclick = e => { const b = e.target.closest('[data-tech]'), x = e.target.closest('[data-techx]'); if (b) pickTech(b.dataset.tech); if (x) dropTech(x.dataset.techx); };
+        const al = $('aList'); if (al) al.onclick = e => { const b = e.target.closest('[data-apn]'); if (!b) return; const cc = contracts().find(x => x.pn === b.dataset.apn); a.pn = cc.pn; a.q = ''; const v = cc.visits.find(x => x.state === 'due') || cc.visits.find(x => x.state === 'late'); a.visit = v ? v.no : ''; draw(); };
+        const aq = $('aQ'); if (aq) aq.oninput = () => { a.q = aq.value; const y = $('aList'); const q2 = a.q.trim().toLowerCase(), k2 = pnKey(q2); y.innerHTML = contracts().filter(x => !q2 || (k2 && pnKey(x.pn).includes(k2)) || (x.name + ' ' + (x.customer || '')).toLowerCase().includes(q2)).slice(0, 40).map(x => `<button class="ct" data-apn="${esc(x.pn)}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join(''); };
+        document.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { a.visit = b.dataset.av; draw(); });
       },
     };
   },
