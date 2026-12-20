@@ -220,7 +220,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.1';
+const VERSION = '0.41.4';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5884,7 +5884,7 @@ const SCREENS = {
     html: mineHtml(),
     wire: () => {
       const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-      on('zipGo', makeFile); on('zipAgain', makeFile); on('zipSent', zipSent); on('sendAgain', sendAgain); on('sHome', () => { S.contract = null; S.visit = null; go('home'); });
+      on('zipGo', () => makeFile(false)); on('zipAgain', () => makeFile(!!(S.lastZip && S.lastZip.txt))); on('zipTxt', () => makeFile(true)); on('zipSent', zipSent); on('sendAgain', sendAgain); on('sHome', () => { S.contract = null; S.visit = null; go('home'); });
       ['mineList', 'mineList2'].forEach(id => on(id, e => { const b = e.target.closest('[data-rm]'); if (b) removeMine(b.dataset.rm); const o = e.target.closest('[data-sid]'); if (o) openDraft(o.dataset.sid, 'send'); }));
     },
   }),
@@ -6443,10 +6443,13 @@ function mineHtml() {
       <p class="small"><b class="n">${esc(z.name)}</b></p>
       <p class="muted">${S.shared ? 'Pick the office chat in WhatsApp and send it.' : 'The file is in Downloads.'}</p>
       ${S.shared ? '' : `<ol class="steps"><li>Open WhatsApp → the office chat</li><li>📎 → Document</li><li>Pick the file ${esc(z.name)} and send it</li></ol>`}
-      <div class="actions col"><button class="btn pri big" id="zipSent">Yes, it is sent ✓</button><button class="btn" id="zipAgain">Make the file again</button></div>`
+      <div class="actions col"><button class="btn pri big" id="zipSent">Yes, it is sent ✓</button><button class="btn" id="zipAgain">Make the file again</button>
+        ${navigator.share && !z.txt ? '<button class="btn" id="zipTxt">Send straight to WhatsApp</button>' : ''}</div>`
     : rd.length ? `<h2 style="justify-content:center">Ready for the office</h2><p><b class="n">${ph}</b> photos · <b class="n">${ck}</b> checklists</p>
-      <div class="actions col"><button class="btn pri big" id="zipGo">${SVG.send}Make the WhatsApp file</button></div>
-      <p class="muted small">It makes one file (zip) with everything that is ready. You send it on WhatsApp to the office.</p>`
+      <div class="actions col"><button class="btn pri big" id="zipGo">${SVG.send}Make the WhatsApp file</button>
+        ${navigator.share ? `<button class="btn big" id="zipTxt">${SVG.send}Send straight to WhatsApp</button>` : ''}</div>
+      <p class="muted small">It makes one file (zip) with everything that is ready. You send it on WhatsApp to the office.</p>
+      ${navigator.share ? '<p class="muted small" id="txtNote">Send straight: the same file named .txt, so WhatsApp opens at once. Do not open or edit it: send it to the office as it is.</p>' : ''}`
     : `<div class="empty"><div class="big">${SVG.ok}</div>Nothing is waiting to send.<br><span class="small">Photos you save and checklists you send show here.</span></div>
       <div class="actions col"><button class="btn pri big" id="sHome">Back to start</button></div>`}</div>
   ${dr.length && !waiting ? `<div class="warn">${dr.length} ${dr.length === 1 ? 'checklist is' : 'checklists are'} not sent yet, so ${dr.length === 1 ? 'it does' : 'they do'} not go in the file. Open ${dr.length === 1 ? 'it' : 'them'} and press Yes, finished or Not yet:</div><div class="card" id="mineList">${dr.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
@@ -6486,8 +6489,11 @@ function zipName(rd, when) {
   return `SiteHub phone - ${mid} - ${at}.zip`.replace(/\s+/g, ' ');
 }
 
-/** One zip of everything that is ready: to WhatsApp (share), or into Downloads when the phone can not share a zip. */
-async function makeFile() {
+/** One zip of everything that is ready: to WhatsApp (share), or into Downloads when the phone can not share a zip.
+ *  v0.41.4: asTxt = the same bytes named .txt: Chrome on Android shares a .txt to WhatsApp, not a .zip. Site Hub takes it
+ *  by what it is (a zip), not by its name. */
+async function makeFile(asTxt) {
+  asTxt = asTxt === true;
   await reloadBox();
   const rd = ready(); if (!rd.length) return toast('Nothing is ready', true);
   const files = [];
@@ -6497,11 +6503,12 @@ async function makeFile() {
   }
   // v0.37: the team code of the office's list: Site Hub takes the zip by itself only with it
   files.push({ name: 'SiteHub_phone_info.json', bytes: utf8(JSON.stringify({ code: (S.list && S.list.code) || null, by: S.name, page: VERSION, made: nowIso() })) });
-  const name = zipName(rd, new Date());
-  const blob = makeZip(files);
-  S.lastZip = { name, ids: rd.map(x => x.id), at: nowIso(), size: blob.size }; keep('lastZip', S.lastZip);
+  const name = zipName(rd, new Date()).replace(/\.zip$/, asTxt ? '.txt' : '.zip');
+  const zip = makeZip(files), type = asTxt ? 'text/plain' : 'application/zip';
+  const blob = asTxt ? new Blob([zip], { type }) : zip;
+  S.lastZip = { name, ids: rd.map(x => x.id), at: nowIso(), size: blob.size, txt: asTxt }; keep('lastZip', S.lastZip);
   S.shared = false;
-  let file = null; try { file = new File([blob], name, { type: 'application/zip' }); } catch (e) { }
+  let file = null; try { file = new File([blob], name, { type }); } catch (e) { }
   if (file && navigator.canShare && navigator.share) {
     let can = false; try { can = navigator.canShare({ files: [file] }); } catch (e) { }
     if (can) {
