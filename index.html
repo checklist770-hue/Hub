@@ -167,6 +167,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 .hl .n{font-size:20px}
 .pbar{max-width:980px;margin:auto;padding:0 16px 10px}
 .pbar .pt{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600}
+.act{margin:14px 4px 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
 .ally{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 10px}
 .q1{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
 .q1.no{border-color:color-mix(in srgb,var(--red) 40%,transparent);background:color-mix(in srgb,var(--red-soft) 40%,var(--panel))}
@@ -219,9 +220,9 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.0';
+const VERSION = '0.41.1';
 const K = 'sh41.';
-const FORMS = {
+const FORMS = phoneOrder({
  "version": 1,
  "templates": [
   {
@@ -5352,7 +5353,28 @@ const FORMS = {
    ]
   }
  ]
-};
+});
+/** v0.41.1: on the phone, the inspection checks come first, then the tests, then maintenance (in each section, and in a
+ *  device's checks), so the technician does not go back and forth. Only the order on the screen changes: every answer keeps
+ *  its key, so Site Hub and the reports put it where it was. Items keep their number; device checks get theirs (n). */
+/** The kind of work of a check, for the small titles between them (Inspection, Testing ...); '' = none. */
+const actGroup = a => { const k = String(a || '').trim().toUpperCase(); return /^I(\/M|&M)?$/.test(k) ? 'Inspection' : /^(I\/T|I&T|T)$/.test(k) ? 'Testing' : k === 'M' ? 'Maintenance' : k === 'R' ? 'Replacement' : ''; };
+/** The checks with a small title where the kind of work changes (only when there is more than one kind). */
+function withActs(xs, html, all) {
+  const kinds = new Set((all || xs).map(x => actGroup(x.a)).filter(Boolean));
+  let last = null;
+  return xs.map((x, i) => { const g = actGroup(x.a); const head = kinds.size > 1 && g && g !== last ? `<h3 class="act">${g}</h3>` : ''; last = g || last; return head + html(x, i); }).join('');
+}
+function phoneOrder(f) {
+  const RANK = { 'I': 0, 'I/M': 1, 'I&M': 1, 'I/T': 2, 'I&T': 2, 'T': 3, 'M': 4, 'R': 5 };
+  const rank = a => { const k = String(a || '').trim().toUpperCase(); return k in RANK ? RANK[k] : 6; };
+  const sortBy = xs => xs.map((x, i) => [x, i]).sort((p, q) => rank(p[0].a) - rank(q[0].a) || p[1] - q[1]).map(p => p[0]);
+  for (const t of (f && f.templates) || []) {
+    for (const g of t.groups || []) for (const sec of g.sections || []) sec.items = sortBy(sec.items || []);
+    if (t.checks) { t.checks.forEach((c, i) => { c.n = i + 1; }); t.checks = sortBy(t.checks); }
+  }
+  return f;
+}
 // v0.49: only what the printed checklist shows; a list form (hose reels, extinguishers ...) has the location on each row
 const HEADER = [['location', 'EQUIPMENT LOCATION'], ['servicer', "SERVICER'S NAME / SERVICE TEAM"], ['description', 'BRIEF DESCRIPTION OF SYSTEM / OTHER DETAILS']];
 const hdrFor = t => t.kind === 'devices' ? HEADER.filter(([k]) => k !== 'location') : HEADER;
@@ -6117,7 +6139,7 @@ function itemsPageHtml(t, a, pg) {
   const g = t.groups[pg.gi], s = g.sections[pg.si], its = s.items.slice(pg.from, pg.to);
   return `${s.note ? `<p class="muted small" style="margin:0 4px 8px">${esc(s.note)}</p>` : ''}
     <div class="ally"><span class="muted small">Items ${pg.from + 1}–${pg.to} of ${s.items.length}${g.title && s.title ? ' · ' + esc(g.title) : ''}</span><button class="btn sm" id="pageY">All Y on this page</button></div>
-    ${its.map(it => itemHtml(it, a.items[it.k] || {})).join('')}`;
+    ${withActs(its, it => itemHtml(it, a.items[it.k] || {}), s.items)}`;
 }
 
 function itemHtml(it, x) {
@@ -6179,8 +6201,8 @@ function devicesListHtml(t, a) {
 function deviceHtml(t, r, i) {
   return `<div class="card"><div class="fl">${t.fields.map(f => `<label class="field"><span>${esc(f.l)}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></div>
     ${t.checks.length ? `<div class="ally"><span class="muted small">${t.checks.length} checks</span><button class="btn sm" id="devY">All Y</button></div>
-    ${t.checks.map((c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
-      return `<div class="q1 ${(r.c || {})[c.k] === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><div class="qt"><span class="nn n">${ci + 1}</span><span>${esc(c.t)}${c.g ? `<small>${esc(c.g)}</small>` : ''}</span></div>${od ? odNote(od) : ''}${segHtml((r.c || {})[c.k], 'data-cv')}</div>`; }).join('')}` : ''}
+    ${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
+      return `<div class="q1 ${(r.c || {})[c.k] === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><div class="qt"><span class="nn n">${c.n || ci + 1}</span><span>${esc(c.t)}${c.g ? `<small>${esc(c.g)}</small>` : ''}</span></div>${od ? odNote(od) : ''}${segHtml((r.c || {})[c.k], 'data-cv')}</div>`; })}` : ''}
     <div class="card"><label class="field"><span>REMARKS (if any)</span><input data-rr value="${esc(r.r || '')}" maxlength="1000"></label>
       <div class="pa">${(r.ph || []).map(picHtml).join('')}<button class="btn sm cam" data-camrow>${SVG.cam}Photo of this ${t.checks.length ? 'device' : 'line'}</button></div>
       <div class="actions"><button class="btn sm" id="dCopy">Copy to a new device</button><button class="btn sm bad" id="dDel">Delete this device</button></div></div>`;
