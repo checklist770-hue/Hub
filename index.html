@@ -220,7 +220,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.4';
+const VERSION = '0.41.5';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -4518,7 +4518,12 @@ const FORMS = phoneOrder({
     {
      "k": "make",
      "l": "MAKE",
-     "w": "m"
+     "w": "s"
+    },
+    {
+     "k": "mfg",
+     "l": "YEAR OF MFG.",
+     "w": "s"
     },
     {
      "k": "fw",
