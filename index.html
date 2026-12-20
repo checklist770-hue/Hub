@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Site Hub</title>
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#0c2a57">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -42,6 +42,9 @@ main{max-width:980px;margin:auto;padding:14px 16px 130px}
 .muted{color:var(--muted)}.small{font-size:13px}
 .search{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:0 12px}
 .search svg{width:18px;height:18px;color:var(--muted);flex:none}
+.findadd{display:flex;gap:8px;align-items:center;margin:0 0 10px}.findadd .search{flex:1}.findadd .btn{flex:none}
+.btn.wide{width:100%;margin-bottom:10px}
+details.donegrp{margin-top:6px}details.donegrp summary{cursor:pointer;color:var(--muted);font-weight:600;padding:10px 4px}
 .search input{border:0;background:transparent;padding:12px 0;font-size:16px;flex:1;outline:0}
 .list{display:grid;gap:8px;margin-top:10px;max-height:430px;overflow:auto;padding:2px}
 .ct{display:flex;align-items:center;gap:12px;width:100%;text-align:start;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:10px 12px;min-height:56px}
@@ -204,6 +207,206 @@ dialog h3{margin:0 0 8px;font-size:17px}
 .actions.col{flex-direction:column;align-items:stretch}
 .ct.dv{margin-bottom:8px}
 .fin h2{justify-content:center;text-align:center}
+/* ===== v0.41 look: navy header, blue actions, Pass green / Fail red (the 2026-12 mockup) ===== */
+:root{--bg:#f2f4f8;--line:#e3e7ef;--soft:#f5f7fb;--acc:#1561d6;--acc-soft:#e8f0fd;--navy:#0c2a57;--navy2:#123a73;
+  --green:#16a34a;--green-soft:#dcfce7;--red:#dc2626;--red-soft:#fee2e2;--grad:#1561d6;--r:14px;
+  --shadow:0 1px 2px rgba(12,42,87,.05),0 4px 14px rgba(12,42,87,.06)}
+body{background:var(--bg)}
+header{background:var(--navy);color:#fff;border-bottom:0;backdrop-filter:none;box-shadow:0 2px 10px rgba(12,42,87,.25)}
+header .bar{padding:12px 14px}
+header .bar h1{color:#fff;font-size:18px;letter-spacing:.01em}
+header .bar small,header .who,header .who .small{color:#b9c7e0}
+header .logo{background:rgba(255,255,255,.12);box-shadow:none;border-radius:12px}
+header .big-back,header .pen{background:transparent;border:1px solid rgba(255,255,255,.22);color:#fff}
+header .tabs button{color:#b9c7e0}
+header .tabs button.on{background:#fff;color:var(--navy);box-shadow:none}
+.stepper{padding:2px 12px 12px}
+.stepper span{color:#8ea3c7}
+.stepper .n{background:rgba(255,255,255,.12);color:#c9d5ea}
+.stepper .on{color:#fff} .stepper .on .n{background:#fff;color:var(--navy)}
+.stepper .done{color:#86efac} .stepper .done .n{background:#16a34a;color:#fff}
+.pbar{padding:2px 16px 12px}
+.pbar .pt{color:#c9d5ea}
+header .prog{background:rgba(255,255,255,.16);height:7px}
+.prog i{background:#22c55e}
+main{padding-top:16px}
+.card,.sec,.dev,.q1,.choice{border-color:var(--line);box-shadow:var(--shadow)}
+.card h2{color:var(--navy)}
+.choice>svg{color:var(--acc)}
+.choice.pri{background:var(--acc);box-shadow:0 8px 20px rgba(21,97,214,.28)}
+.btn{border-radius:12px;border-color:var(--line)}
+.btn.pri{background:var(--acc);box-shadow:0 6px 16px rgba(21,97,214,.28)}
+.btn.big{min-height:56px}
+.navbar,.sendbar{background:#fff;backdrop-filter:none;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(12,42,87,.06)}
+.navbar .btn:not(.pri):not(.ghost),.sendbar .btn:not(.pri){background:#eef1f6;border-color:transparent;color:var(--navy)}
+.ct .pn,.form .no,.dev .dh .k{background:var(--acc-soft);color:var(--acc)}
+.ct,.form,.vb,.opt{border-color:var(--line);box-shadow:var(--shadow)}
+.vb.on{border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 3px rgba(21,97,214,.18)}
+.grp{color:var(--navy)}
+.sec .sh{background:#eef2f8}
+/* the answers: three bordered buttons, the picked one filled */
+.seg{background:transparent;padding:0;gap:6px}
+.seg button{border:1.5px solid var(--line);background:#fff;border-radius:10px;color:#334155;min-width:52px;padding:6px 10px}
+.seg button.on[data-v=Y]{background:var(--green);border-color:var(--green);color:#fff}
+.seg button.on[data-v=N]{background:var(--red);border-color:var(--red);color:#fff}
+.seg button.on[data-v=NA]{background:#64748b;border-color:#64748b;color:#fff}
+.seg button.on[data-fv]{border-color:var(--acc)}
+.q1 .seg{gap:8px}
+.q1 .seg button{min-height:50px;font-size:16px}
+.q1 .qt{font-weight:600;color:#0f172a}
+.q1 .qt small{font-weight:400}
+.q1 .nn{min-width:30px;width:30px;height:30px;border-radius:50%;background:#eef1f6;color:#334155;display:grid;place-items:center;font-size:14px;flex:none}
+.q1.no{border-color:#fca5a5;background:#fff;box-shadow:0 0 0 3px rgba(220,38,38,.08)}
+.q1.no .nn{background:var(--red);color:#fff}
+.it.no{background:#fff5f5}
+.pa .ph{border-radius:12px}
+.pa .cam{border:1.5px dashed #9db7e6;background:#f5f8fe;color:var(--acc)}
+.field input,.field select,.field textarea,textarea.box,.q1 .rmk,.it .a input,.search{background:#fff;border-color:#d7dde8}
+.field>span{color:#475569}
+.note{background:var(--acc-soft);color:#0c2a57}
+.toast{background:var(--navy)}
+/* ===== v0.40.1 layout (the 2026-12 mockup) ===== */
+header .bar h1{text-transform:none}
+.net{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#fca5a5;background:rgba(255,255,255,.1);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.net i{width:8px;height:8px;border-radius:50%;background:currentColor}.net.on{color:#86efac}
+.tabbar{position:fixed;inset-inline:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(12,42,87,.06)}
+.tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:600;color:#64748b;min-height:54px;position:relative}
+.tabbar svg{width:24px;height:24px}.tabbar .on{color:var(--acc)}
+.tabbar em{position:absolute;top:2px;inset-inline-start:calc(50% + 6px);font-style:normal;background:var(--red);color:#fff;border-radius:999px;font-size:11px;min-width:18px;padding:0 5px}
+.toast{bottom:84px}
+/* the checklist header: title, the count on the right, the progress under it */
+header.edh .bar{gap:10px}
+header.edh .bar h1{font-size:17px;line-height:1.25}
+header.edh .big-back{border:0}
+header.edh .big-back svg{width:26px;height:26px}
+.pill{background:rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:6px 12px;font-weight:700;font-size:15px;white-space:nowrap;flex:none}
+.pbw{background:#fff;border-bottom:1px solid var(--line)}
+.pbw .pbar{padding:10px 16px 8px}
+.pbw .prog{margin:0 0 6px;height:8px;background:#e5e9f0}
+.pbw .pbar .pt{color:#64748b;font-size:12px}
+main.ed{padding-top:12px;padding-bottom:170px}
+/* the navbar: the count and the defects over the buttons */
+.sumline{max-width:980px;margin:0 auto 8px;display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#334155;padding:0 2px}
+.sumline .def{display:inline-flex;align-items:center;gap:6px;color:var(--red);font-weight:700}
+.sumline .def svg{width:20px;height:20px}
+.navbar .in>span:empty{display:none}
+.btn small{display:block;font-size:11.5px;font-weight:500;opacity:.8;width:100%}
+.btn.soft{background:#eef1f6;border-color:transparent;color:var(--navy)}
+.actions.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions.duo .btn{flex-direction:column;min-width:0;text-align:center;gap:4px;padding:10px;font-size:16px}
+/* screen 1: the equipment, the visit, the tenure */
+.hero{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
+.hico{width:64px;height:64px;border-radius:14px;flex:none;display:grid;place-items:center;background:linear-gradient(160deg,#ef4444,#b91c1c);box-shadow:0 6px 14px rgba(185,28,28,.3)}
+.hico svg{width:40px;height:40px}
+.hero h2{margin:0;font-size:20px;line-height:1.2;color:#0f172a}
+.hero p{margin:2px 0 0;color:#334155}
+.hero .docno{margin-top:4px;font-size:12px}
+.info{background:#f6f8fc;border:1px solid var(--line);border-radius:var(--r);padding:6px 14px;margin-bottom:14px}
+.irow{display:flex;gap:14px;align-items:center;padding:8px 0}
+.irow i{width:28px;color:var(--acc);flex:none;display:grid;place-items:center}.irow i svg{width:24px;height:24px}
+.irow small{display:block;color:#64748b;font-size:13px}
+.irow b{display:block;font-weight:600;font-size:16px;line-height:1.3}
+h3.lbl{font-size:16px;margin:4px 2px 8px;color:#0f172a}
+h3.lbl.ic{display:flex;align-items:center;gap:10px}h3.lbl.ic svg{width:24px;height:24px;color:#334155}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chips button{flex:1 1 auto;border:1.5px solid #d7dde8;background:#fff;border-radius:10px;padding:9px 12px;font-weight:600;min-height:44px;color:#1e293b}
+.chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.acc{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
+.acc summary{list-style:none;display:flex;align-items:center;gap:8px;padding:14px;cursor:pointer;font-size:17px}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary b{flex:1}
+.acc .chv{display:grid;place-items:center;transition:transform .2s;color:#334155}.acc .chv svg{width:20px;height:20px}
+.acc:not([open]) .chv{transform:rotate(180deg)}
+.arows{border-top:1px solid var(--line);padding:0 14px}
+.arow{display:grid;grid-template-columns:minmax(0,44%) 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #eef1f6}
+.arow:last-child{border-bottom:0}
+.arow>span{display:flex;gap:10px;align-items:center;color:#475569;font-size:14px;line-height:1.3}
+.arow>span svg{width:20px;height:20px;flex:none;color:#64748b}
+.arow input,.arow textarea{border:0;border-bottom:1.5px solid transparent;background:transparent;padding:8px 4px;font-size:15.5px;font-weight:600;width:100%;border-radius:0}
+.arow input:focus,.arow textarea:focus{outline:0;border-bottom-color:var(--acc)}
+.arow input::placeholder{font-weight:400;color:#94a3b8;font-size:13px}
+.arow.tall{align-items:start}
+.ed-start + .navbar .btn.pri{font-size:18px}
+/* screen 2: the items on rows */
+.sechead{display:flex;align-items:center;gap:10px;margin:2px 2px 10px}
+.sechead small{display:block;color:var(--navy);font-weight:700;font-size:13px}
+.sechead b{display:block;font-size:16px}
+.sechead .btn.sm svg{width:16px;height:16px;color:var(--green)}
+.qlist{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:4px 10px;margin-bottom:14px}
+.q1.cmp{display:flex;align-items:center;gap:10px;padding:10px 0;border:0;border-bottom:1px solid #eef1f6;border-radius:0;box-shadow:none;margin:0;background:transparent}
+.q1.cmp:last-child{border-bottom:0}
+.q1 .nn{min-width:30px;width:30px;height:30px;border-radius:50%;background:#eef1f6;color:#334155;display:grid;place-items:center;font-size:14px;font-weight:700;flex:none}
+.q1.cmp .qx{flex:1}
+.q1.cmp .qx b{display:block;font-size:14.5px;line-height:1.3;font-weight:650;color:#0f172a}
+.tools{display:flex;align-items:center;gap:4px;margin-top:2px}
+.tools small{color:#64748b;font-size:12px;margin-inline-end:4px}
+.mini{border:0;background:none;color:#94a3b8;padding:2px;min-height:28px;min-width:28px;display:grid;place-items:center}
+.mini svg{width:17px;height:17px}
+.q1.cmp .seg{display:inline-flex;gap:4px;margin:0;flex:none}
+.q1.cmp .seg button{min-width:0;width:50px;min-height:42px;font-size:14px;padding:0;border-radius:9px}
+.q1.cmp .seg button[data-v=NA]{width:44px}
+.q1.cmp.no{background:transparent;box-shadow:none}
+.q1.cmp.no .nn{background:var(--red);color:#fff}
+.q1.exp{margin:8px -4px;border:1.5px solid #c7d7f5;border-radius:12px;overflow:hidden;padding:0;background:#fff;box-shadow:none}
+.q1.exp .xh{display:flex;gap:10px;align-items:center;padding:10px 12px;background:#eaf1fd}
+.q1.exp .xh b{flex:1;font-size:15px;line-height:1.3}
+.q1.exp .xh small{display:block;font-weight:400;color:#64748b;font-size:12px}
+.q1.exp .xh .nn{background:var(--acc);color:#fff}
+.q1.exp.no{border-color:#c7d7f5;box-shadow:none}
+.q1.exp.no .xh .nn{background:var(--acc)}
+.q1.exp .xb{padding:12px}
+.q1.exp .seg{display:flex;gap:8px;margin:0}
+.q1.exp .seg button{flex:1;min-height:46px;font-size:16px}
+.lbl2{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
+.lbl2 i{color:var(--red);font-style:normal}
+.q1 .rmk{margin-top:0;border:1.5px solid #d7dde8;background:#fff;border-radius:10px;padding:11px 12px;font-size:16px;width:100%}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:12px}
+.tiles .ph,.tile{aspect-ratio:1.2;width:auto;height:auto;border-radius:12px;position:relative;overflow:hidden;padding:0}
+.tiles .ph{border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;color:var(--muted)}
+.tiles .ph img{width:100%;height:100%;object-fit:cover}
+.tiles .ph svg{width:26px;height:26px}
+.tiles .ph i{position:absolute;bottom:6px;inset-inline-end:6px;width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff}
+.tile.add{border:1.5px dashed #9db7e6;background:#f8fbff;color:var(--acc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:15px}
+.tile.add svg{width:28px;height:28px}
+textarea.box{width:100%;border:1.5px solid #d7dde8;border-radius:12px;padding:12px;font-size:16px;background:#fff}
+.defh{display:flex;align-items:center;gap:8px;color:var(--red);margin:14px 0 6px}.defh svg{width:20px;height:20px}.defh b{color:#0f172a}
+/* a reading on the item's row */
+.q1.cmp.rd{flex-wrap:wrap}
+.q1.cmp.od{flex-wrap:wrap;border-left:4px solid var(--amber);padding-left:8px}
+.q1.cmp .odn{flex-basis:100%;margin:2px 0 0;margin-inline-start:40px}
+.q1.cmp .rdg{flex-basis:100%;padding-inline-start:40px;display:flex;align-items:center;gap:10px}
+.lbl small{font-weight:400;font-size:12px}
+.q1.cmp .rdg .lbl2{margin:0;font-size:14px;color:#475569}
+.unitbox{display:flex;flex:1;border:1.5px solid #d7dde8;border-radius:10px;overflow:hidden;background:#fff}
+.unitbox:focus-within{border-color:var(--acc)}
+.unitbox .rmk{border:0!important;border-radius:0;flex:1;font-size:18px;font-weight:700;padding:9px 12px;margin:0}
+.unitbox .rmk:focus{outline:0}
+.unitbox span{background:#eef1f6;color:#0f172a;font-weight:700;display:grid;place-items:center;padding:0 16px;font-size:16px}
+.q1.exp .rdg .unitbox .rmk{font-size:20px}
+/* v0.40.1: one Send button at the top; the map of the checklist */
+.sendtop{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:12px;background:#fff;color:var(--navy);font-weight:700;padding:8px 14px;min-height:42px;font-size:15px}
+.sendtop svg{width:20px;height:20px}
+.sendtop.has{background:#22c55e;color:#fff;box-shadow:0 4px 12px rgba(34,197,94,.4)}
+.sendtop.sm{padding:8px 10px}
+.sendtop em{position:absolute;top:-6px;inset-inline-end:-6px;font-style:normal;background:var(--red);color:#fff;border-radius:999px;font-size:12px;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px;border:2px solid var(--navy)}
+.sendtop em.dot{min-width:12px;height:12px;padding:0;top:-3px;inset-inline-end:-3px;background:#f59e0b}
+.pill{border:0;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.pill svg{width:16px;height:16px;opacity:.8}
+.pbar#eMap{cursor:pointer}
+.land{display:flex;gap:10px;align-items:flex-start;background:#fff7e6;border:1px solid #fcd9a0;color:#7c4a03;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.land svg{width:18px;height:18px;flex:none;margin-top:2px}
+.map{max-height:60vh;overflow:auto;margin:0 -4px;padding:0 4px}
+.map .opt{display:flex;align-items:center;gap:10px;margin-top:6px;min-height:48px;padding:8px 12px}
+.map .opt .sp{flex:1;font-size:14.5px;line-height:1.3}
+.map .opt.cur{border-color:var(--acc);background:var(--acc-soft)}
+.map .mn{width:26px;height:26px;border-radius:50%;background:#eef1f6;display:grid;place-items:center;font-size:12px;flex:none}
+.map .tag svg{width:12px;height:12px;vertical-align:-1px;margin-inline-end:2px}
+.hsub{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap}
+.whoin{border:0;background:none;color:#b9c7e0;padding:0;font-size:13px;min-height:24px;text-decoration:underline dotted}
+.hsub .net{padding:1px 8px;font-size:12px}
+header .bar .sp{min-width:0}
+header .bar .sp h1,header .bar .sp>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.edh .pill{padding:6px 10px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -220,7 +423,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.5';
+const VERSION = '0.41.14';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5395,6 +5598,17 @@ const SVG = {
   left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
   right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2" stroke-linecap="round"/></svg>',
+  bld: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 21V4h10v17M14 9h6v12M2 21h20"/><path d="M7 8h4M7 12h4M7 16h4M17 13h1M17 17h1" stroke-linecap="round"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h11l4 4v14H4V3z"/><path d="M8 3v5h7V3M7 21v-7h10v7"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5L1.5 21h21z"/><path d="M12 9v5.5M12 17.2v.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-2.5v9h-5v-6h-3v6h-5v-9H3z"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 14.5h7M8.5 18h4" stroke-linecap="round"/></svg>',
+  fire: '<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="22" cy="24" r="14"/><circle cx="22" cy="24" r="10"/><circle cx="22" cy="24" r="6"/><circle cx="22" cy="24" r="2" fill="#fff"/><path d="M36 24h6v12" stroke-linecap="round"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
 };
 
@@ -5405,6 +5619,14 @@ const load = (k, d) => { try { const v = localStorage.getItem(K + k); return v =
 const keep = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 const pnKey = s => String(s || '').trim().toUpperCase().replace(/^P/, '').trim().replace(/^#/, '').replace(/[\s-]/g, '');
+/** v0.41.9: one site = one contract. Two sites of one P# (Site Hub's Add site) are two contracts with the same P# and visit
+ *  numbers: the contract's id from the list (c.id; on a draft, photo or checklist: cid) keeps them apart. A P# typed by hand,
+ *  an older list or an older draft has no id: its P# then. */
+const cidOf = c => c && !c.manual && c.id != null ? c.id : undefined;
+const sameC = (a, b) => !!a && !!b && (cidOf(a) != null && cidOf(b) != null ? cidOf(a) === cidOf(b) : pnKey(a.pn) === pnKey(b.pn));
+const onSite = (x, c) => !!x && !!c && (x.cid != null && cidOf(c) != null ? x.cid === cidOf(c) : pnKey(x.pn) === pnKey(c.pn));
+const siteOf = x => contracts().find(c => onSite(x, c));
+const siteKey = x => { const id = x.cid != null ? x.cid : cidOf(siteOf(x)); return id != null ? 'c' + id : 'p' + pnKey(x.pn); };
 const nowIso = () => { const d = new Date(), p = n => (n < 10 ? '0' : '') + n; return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 const day = s => s ? String(s).slice(0, 10) : '';
 let toastT = 0;
@@ -5443,20 +5665,20 @@ const pnPart = pn => part(pn, 20).replace(/^P(?=\d)/i, '');
 /** A photo into the box: the photo and its .json as Site Hub reads them (PhonePhotos.Incoming). */
 async function boxPhoto(x) {
   const name = stamp(new Date()) + ' P' + pnPart(x.pn) + ' V' + part(x.visit, 10) + ' ' + x.id.slice(-6) + '.jpg';
-  const side = { pn: x.pn, visit: x.visit, note: x.note || '', by: x.by, at: x.at, id: x.id };
+  const side = { pn: x.pn, cid: x.cid, visit: x.visit, note: x.note || '', by: x.by, at: x.at, id: x.id };
   if (x.ck) Object.assign(side, { ck: x.ck, key: x.key, item: x.item == null ? undefined : x.item, row: x.row == null ? undefined : x.row });
   await Box.put({ id: x.id, kind: 'photo', name, data: x.data, side: JSON.stringify(side), sid: x.ck || undefined, at: x.at,
-    pn: x.pn, visit: x.visit, note: x.note || '', by: x.by, savedAt: nowIso(), state: 'ready' });
+    pn: x.pn, cid: x.cid, visit: x.visit, note: x.note || '', by: x.by, savedAt: nowIso(), state: 'ready' });
 }
 
 /** A checklist into the box (PhoneChecklists.Incoming). The same sheet saved again before the zip: only the newest goes. */
 async function boxChecklist(x) {
   const sh = x.sheet;
   for (const o of await Box.all()) if (o.kind === 'checklist' && o.sid === sh.sid && o.state === 'ready') await Box.del(o.id);
-  const body = { id: x.id, sid: sh.sid, pn: x.pn, visit: x.visit, key: sh.key, label: sh.label || null, tenure: sh.tenure || null,
+  const body = { id: x.id, sid: sh.sid, pn: x.pn, cid: x.cid, visit: x.visit, key: sh.key, label: sh.label || null, tenure: sh.tenure || null,
     header: sh.header, answers: sh.answers, remarks: sh.remarks || null, by: x.by, at: x.at, state: x.state || 'done' };
   const name = stamp(new Date()) + ' P' + pnPart(x.pn) + ' V' + part(x.visit, 10) + ' ' + part(sh.key, 40) + ' ' + x.id.slice(-6) + '.checklist.json';
-  await Box.put({ id: x.id, kind: 'checklist', name, body: JSON.stringify(body), sid: sh.sid, key: sh.key, note: sh.title, pn: x.pn, visit: x.visit, by: x.by, savedAt: nowIso(), state: 'ready' });
+  await Box.put({ id: x.id, kind: 'checklist', name, body: JSON.stringify(body), sid: sh.sid, key: sh.key, note: sh.title, pn: x.pn, cid: x.cid, visit: x.visit, by: x.by, savedAt: nowIso(), state: 'ready' });
 }
 
 /** v0.37: what the office has: the ids in the office's list (photos put on their visits, checklists saved). */
@@ -5583,7 +5805,7 @@ function askListPw(j, bad) {
 function useList(j) {
   j.sealed = true; S.list = j; keep('office', null);
   if (!keep('list', j)) toast('The list is too big for phone storage: it will be lost if you close the page.', true);
-  if (S.contract) S.contract = contracts().find(c => pnKey(c.pn) === pnKey(S.contract.pn)) || (S.contract.manual ? S.contract : null);
+  if (S.contract) S.contract = contracts().find(c => sameC(c, S.contract)) || (S.contract.manual ? S.contract : null);
   if (S.contract && S.visit) S.visit = S.contract.visits.find(v => v.no === S.visit.no) || (S.contract.manual ? S.visit : null);
   toast(`List loaded: ${j.contracts.length} contracts`);
   reloadBox().then(draw, draw);
@@ -5685,8 +5907,9 @@ function addTech(name) {
 function dropTech(name) { S.techs = S.techs.filter(t => t !== name); keep('techs', S.techs); S.as.techs = S.as.techs.filter(t => t !== name); draw(); }
 function pickTech(name) { const a = S.as; a.techs = a.techs.includes(name) ? a.techs.filter(t => t !== name) : a.techs.concat([name]); draw(); }
 
+const asSite = () => contracts().find(x => x.pn === S.as.pn && (S.as.cid == null || cidOf(x) === S.as.cid));
 async function sendSite() {
-  const c = contracts().find(x => x.pn === S.as.pn), v = c && c.visits.find(x => x.no === S.as.visit);
+  const c = asSite(), v = c && c.visits.find(x => x.no === S.as.visit);
   const ts = S.techs.filter(t => S.as.techs.includes(t));
   if (!ts.length) return toast('Pick the technicians of this visit', true);
   if (!c || !v) return toast('Pick the site and the visit', true);
@@ -5723,30 +5946,47 @@ function drawLogin() {
 
 // ----------------------------------------------------------- screens: one step at a time
 // home → 1 contract → 2 visit → 3 what to do (checklists, with their photos) → 4 send. A checklist is its own steps (drawEditor).
-const FLOW = ['contract', 'visit', 'what', 'send'];
-const FLOW_NAMES = ['Contract', 'Visit', 'Work', 'Send'];
-function go(screen) { S.screen = screen; S.edit = null; window.scrollTo(0, 0); draw(); if (screen === 'send') loadMine(); }
+const FLOW = ['contract', 'visit', 'what'];
+const FLOW_NAMES = ['Contract', 'Visit', 'Checklists'];
+/** v0.40.1: Send to office is one button, at the top of every screen; the count is what waits on the phone. */
+function sendBtn(small) {
+  const rd = ready().length, open = pending().length;
+  return `<button class="sendtop ${rd ? 'has' : ''} ${small ? 'sm' : ''}" id="goSend" aria-label="Send to office">${SVG.send}${small ? '' : '<span>Send</span>'}${rd ? `<em class="n">${rd}</em>` : open ? '<em class="n dot"></em>' : ''}</button>`;
+}
+function go(screen) { if (screen === 'forms') screen = 'what'; S.screen = screen; S.edit = null; window.scrollTo(0, 0); draw(); if (screen === 'send') loadMine(); }
 function draw() {
   if (S.screen === 'login') return drawLogin();
   if (S.screen === 'who' || (isSite() && !S.name)) return drawWho();
   if (S.edit) return drawEditor();
   if (isSite() && (S.screen === 'contract' || S.screen === 'visit' || S.screen === 'assign')) { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; S.screen = 'what'; }
   const f = SCREENS[S.screen] || SCREENS.home, v = f();
-  const at = FLOW.indexOf(S.screen === 'forms' ? 'what' : S.screen);
+  const at = FLOW.indexOf(S.screen);
   $('app').innerHTML = `<header><div class="bar">
       ${S.screen === 'home' ? `<div class="logo">${SVG.cam}</div>` : `<button class="pen big-back" id="topBack" aria-label="Back">${SVG.left}</button>`}
-      <div class="sp"><h1>${esc(v.title)}</h1>${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div>
-      ${S.screen === 'home' ? (isSite() ? ((S.list.names || []).length > 1 ? `<button class="who" id="who">${esc(S.name)}<br><span class="small">Change</span></button>` : `<span class="who">${esc(S.name)}</span>`) : `<button class="who" id="who">${esc(S.name)}<br><span class="small">Change</span></button>`) : ''}</div>
+      <div class="sp"><h1>${esc(v.title)}</h1>${S.screen === 'home' ? `<small class="hsub">${isSite() && !((S.list.names || []).length > 1) ? `<span>${esc(S.name)}</span>` : `<button class="whoin" id="who">${esc(S.name)} · Change</button>`}<span class="net ${navigator.onLine ? 'on' : ''}"><i></i>${navigator.onLine ? 'Online' : 'Offline'}</span></small>` : v.sub ? `<small>${esc(v.sub)}</small>` : ''}</div>${S.screen === 'send' ? '' : sendBtn()}</div>
     ${at >= 0 ? `<div class="stepper">${FLOW_NAMES.map((n, i) => `<span class="${i < at ? 'done' : i === at ? 'on' : ''}"><i class="n">${i < at ? '✓' : i + 1}</i>${n}</span>`).join('')}</div>` : ''}</header>
-  <main>${v.html}</main>${v.bar || ''}`;
-  const tb = $('topBack'); if (tb) tb.onclick = () => go(v.back || 'home');
+  <main>${v.html}</main>${v.bar || tabsHtml()}`;
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+  const gs = $('goSend'); if (gs) gs.onclick = () => { S.sendBack = S.screen; go('send'); };
+  const tb = $('topBack'); if (tb) tb.onclick = () => {
+    if (S.screen === 'send' && S.sendBack === 'edit' && S.sendEdit && S.drafts[S.sendEdit.sid]) { S.sendBackEdit = S.sendEdit; S.sendEdit = null; S.sendBack = null; return openDraft(S.sendBackEdit.sid, S.sendBackEdit.back); }
+    go(v.back || 'home');
+  };
   const wh = $('who'); if (wh) wh.onclick = isSite() ? drawWho : drawLogin;
   if (v.wire) v.wire();
 }
 
+/** The tabs at the bottom of the main screens (not inside a checklist). */
+function tabsHtml() {
+  const tabs = [['home', SVG.home, 'Home']].concat(isSite() ? [] : [['contract', SVG.cal, 'My Visits']], [['drafts', SVG.clip, 'Open checklists']]);
+  const cur = S.screen === 'visit' || S.screen === 'what' ? 'contract' : S.screen, rd = 0;
+  return `<nav class="tabbar">${tabs.map(([k, ic, l]) => `<button data-tab="${k}" class="${cur === k ? 'on' : ''}">${ic}<span>${l}</span>${k === 'send' && rd ? `<em>${rd}</em>` : ''}</button>`).join('')}</nav>`;
+}
+window.addEventListener('online', () => { if (S.screen === 'home' && !S.edit) draw(); });
+window.addEventListener('offline', () => { if (S.screen === 'home' && !S.edit) draw(); });
 const vName = () => S.contract ? `${pnShow(S.contract.pn.replace(/^P#\s*/i, 'P# '))} · visit #${S.visit ? S.visit.no : '?'}` : '';
 const pnShow = pn => /^p/i.test(pn) ? pn : 'P# ' + pn;
-const bar = (left, right) => `<div class="navbar"><div class="in">${left || '<span></span>'}${right || ''}</div></div>`;
+const bar = (left, right, top) => `<div class="navbar">${top || ''}<div class="in">${left || '<span></span>'}${right || ''}</div></div>`;
 // open: not sent yet, changed after sending, or sent "in progress" (to continue another day); pending: what has not gone in the box
 const drafts = () => Object.values(S.drafts).filter(d => !d.sentAt || d.updAt > d.sentAt || d.st === 'progress').sort((a, b) => (a.updAt < b.updAt ? 1 : -1));
 const pending = () => Object.values(S.drafts).filter(d => !d.sentAt || d.updAt > d.sentAt).sort((a, b) => (a.updAt < b.updAt ? 1 : -1));
@@ -5760,14 +6000,11 @@ const SCREENS = {
     const rd = ready().length, dr = drafts().length;
     return {
       title: 'Site Hub', sub: 'Hi ' + S.name,
-      html: `${rd ? `<div class="card hl"><b class="n">${rd}</b> ${rd === 1 ? 'thing is' : 'things are'} ready to send to the office.
-          <div class="actions"><button class="btn pri" id="hSend">${SVG.send}Send to office</button></div></div>` : ''}
-        ${isSite() ? `<button class="choice pri" id="hSite">${SVG.list}<span><b>My site: ${esc(contracts()[0].name)}</b><small>${esc(pnShow(contracts()[0].pn))} · visit #${esc(contracts()[0].visits[0].no)} · sent by ${esc(S.list.madeBy || 'the office')} on ${esc(day(S.list.madeAt))}</small></span></button>`
+      html: `        ${isSite() ? `<button class="choice pri" id="hSite">${SVG.list}<span><b>My site: ${esc(contracts()[0].name)}</b><small>${esc(pnShow(contracts()[0].pn))} · visit #${esc(contracts()[0].visits[0].no)} · sent by ${esc(S.list.madeBy || 'the office')} on ${esc(day(S.list.madeAt))}</small></span></button>`
           : S.list ? `<button class="choice pri" id="hStart">${SVG.cam}<span><b>Start a visit</b><small>Pick the contract and the visit, then fill the checklists (with their photos)</small></span></button>`
           : `<div class="card"><b>Open the link of your site</b><p class="muted small" style="margin:4px 0 8px">The supervisor sends it on WhatsApp. On an iPhone, copy the link and press:</p><button class="btn pri" id="hPaste">Paste my site</button></div>`}
         ${S.list && !isSite() ? `<button class="choice" id="hAssign">${SVG.send}<span><b>Send a visit to its team</b><small>Pick the technicians and the site: one WhatsApp link, each picks his name</small></span></button>` : ''}
-        ${dr ? `<button class="choice" id="hDrafts">${SVG.list}<span><b>Continue a checklist</b><small>${dr} open</small></span></button>` : ''}
-        ${rd ? '' : `<button class="choice" id="hSend2">${SVG.send}<span><b>Send to office</b><small>Nothing is waiting now</small></span></button>`}
+        ${dr ? `<button class="choice" id="hDrafts">${SVG.list}<span><b>Continue a checklist</b><small>${dr} open · they go when you press Send</small></span></button>` : ''}
         ${isSite() ? `${load('office', null) ? `<button class="choice" id="hOffice">${SVG.left}<span><b>Back to the office list</b><small>This phone had the contract list before you opened a site link</small></span></button>` : ''}
           <p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? Open his link${S.paste ? '' : ', or <button class="link" id="hPaste">Paste my site</button>'}. · <button class="link" id="hList">Load the list (office)</button></p>${S.paste ? pasteHtml() : ''}`
           : `<p class="muted small" style="margin:18px 4px 0">${S.list ? `Contract list from ${esc(day(S.list.madeAt) || '?')} · ${contracts().length} contracts.` : 'No contract list on this phone yet.'}
@@ -5778,7 +6015,6 @@ const SCREENS = {
         on('hStart', () => go('contract')); on('hAssign', () => go('assign')); on('hPaste', pasteSite); wirePaste();
         on('hOffice', backToOffice);
         on('hSite', () => { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; go('what'); });
-        ['hSend', 'hSend2'].forEach(id => { const b = $(id); if (b) b.onclick = () => go('send'); });
         const hd = $('hDrafts'); if (hd) hd.onclick = () => go('drafts');
         on('hList', pickList);
       },
@@ -5805,7 +6041,7 @@ const SCREENS = {
         S.contract = { pn, name: 'P# ' + pn, customer: 'No list: check the number', visits: [v], manual: true }; S.visit = v; S.byHand = false; go('what');
       });
       const q = $('q'); if (q) q.oninput = () => { S.q = q.value; $('ctList').innerHTML = ctList(); };
-      const cl = $('ctList'); if (cl) cl.onclick = e => { const b = e.target.closest('[data-pn]'); if (b) pickContract(b.dataset.pn); };
+      const cl = $('ctList'); if (cl) cl.onclick = e => { const b = e.target.closest('[data-pn]'); if (b) pickContract(b.dataset.pn, b.dataset.cid); };
     },
   }),
 
@@ -5821,25 +6057,18 @@ const SCREENS = {
 
   // ---- step 3: what to do on this visit
   what: () => {
-    const c = S.contract, v = S.visit, here = ready().filter(x => pnKey(x.pn) === pnKey(c.pn) && x.visit === v.no);
-    const ck = here.filter(x => x.kind === 'checklist').length;
+    const c = S.contract;
     return {
-      title: 'Step 3: Work', sub: vName() + (c.name && !c.manual ? ' · ' + c.name : ''), back: isSite() ? 'home' : c.manual ? 'contract' : 'visit',
-      html: `${S.flash ? `<div class="card ok-card"><div class="big">${SVG.ok}</div><b>${esc(S.flash)}</b></div>` : ''}
-        <p class="muted" style="margin:0 4px 10px">What do you want to do now?</p>
-        <button class="choice pri" id="wForms">${SVG.list}<span><b>Fill a checklist</b><small>${ck ? ck + ' ready on this visit' : 'The service checklists, with their photos'}</small></span></button>
-        <button class="choice" id="wSend">${SVG.send}<span><b>I finished: send to office</b><small>${ready().length ? ready().length + ' ready to send' : 'Nothing ready yet'}</small></span></button>`,
-      wire: () => {
-        S.flash = null;
-        $('wForms').onclick = () => go('forms');
-        $('wSend').onclick = () => go('send');
-      },
+      title: 'Step 3: Checklists', sub: vName() + (c.name && !c.manual ? ' · ' + c.name : ''), back: isSite() ? 'home' : c.manual ? 'contract' : 'visit',
+      html: `${S.flash ? `<div class="card ok-card"><div class="big">${SVG.ok}</div><b>${esc(S.flash)}</b><p class="muted small" style="margin:6px 0 0">Carry on with the next checklist. When the visit is done, press <b>Send</b> at the top.</p></div>` : ''}
+        ${checksHtml()}`,
+      wire: () => { S.flash = null; const fl = $('formList'); if (fl) fl.onclick = e => { const b = e.target.closest('[data-key]'); if (b) openForm(b.dataset.key); }; },
     };
   },
 
   // ---- v0.39: the supervisor sends a technician his site
   assign: () => {
-    const a = S.as, c = contracts().find(x => x.pn === a.pn), q = a.q.trim().toLowerCase(), qk = pnKey(q);
+    const a = S.as, c = asSite(), q = a.q.trim().toLowerCase(), qk = pnKey(q);
     const cs = c ? [] : contracts().filter(x => !q || (qk && pnKey(x.pn).includes(qk)) || (x.name + ' ' + (x.customer || '')).toLowerCase().includes(q)).slice(0, 40);
     const l = a.last;
     return {
@@ -5853,27 +6082,21 @@ const SCREENS = {
           ${c ? `<div class="row"><div class="t"><b>${esc(c.name)}</b><span class="small muted">${esc(pnShow(c.pn))}${c.customer ? ' · ' + esc(c.customer) : ''}</span></div><button class="btn sm" id="aOther">Change</button></div>
               <p class="muted small" style="margin:10px 0 6px">Visit:</p><div class="visits">${c.visits.map(v => `<button class="vb ${v.state} ${a.visit === v.no ? 'on' : ''}" data-av="${esc(v.no)}"><b>Visit #${esc(v.no)}</b><span class="n">${esc(day(v.date))}</span><span class="st">${STATE[v.state] || ''}</span></button>`).join('') || '<p class="muted small">No visits on this contract.</p>'}</div>`
             : `<label class="search">${SVG.search}<input id="aQ" type="search" autocomplete="off" placeholder="Type the P#, site or customer" value="${esc(a.q)}"></label>
-              <div class="list" id="aList">${cs.map(x => `<button class="ct" data-apn="${esc(x.pn)}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join('')}</div>`}</div>`,
+              <div class="list" id="aList">${cs.map(x => `<button class="ct" data-apn="${esc(x.pn)}" data-acid="${esc(cidOf(x) ?? '')}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join('')}</div>`}</div>`,
       bar: bar('<span></span>', `<button class="btn pri big" id="aSend">${SVG.send}Send on WhatsApp</button>`),
       wire: () => {
         const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
         on('aAdd', () => addTech($('aName').value)); on('aSend', sendSite); on('aCopy', copySite);
-        on('aOther', () => { a.pn = ''; a.visit = ''; draw(); });
+        on('aOther', () => { a.pn = ''; a.cid = null; a.visit = ''; draw(); });
         $('aTechs').onclick = e => { const b = e.target.closest('[data-tech]'), x = e.target.closest('[data-techx]'); if (b) pickTech(b.dataset.tech); if (x) dropTech(x.dataset.techx); };
-        const al = $('aList'); if (al) al.onclick = e => { const b = e.target.closest('[data-apn]'); if (!b) return; const cc = contracts().find(x => x.pn === b.dataset.apn); a.pn = cc.pn; a.q = ''; const v = cc.visits.find(x => x.state === 'due') || cc.visits.find(x => x.state === 'late'); a.visit = v ? v.no : ''; draw(); };
-        const aq = $('aQ'); if (aq) aq.oninput = () => { a.q = aq.value; const y = $('aList'); const q2 = a.q.trim().toLowerCase(), k2 = pnKey(q2); y.innerHTML = contracts().filter(x => !q2 || (k2 && pnKey(x.pn).includes(k2)) || (x.name + ' ' + (x.customer || '')).toLowerCase().includes(q2)).slice(0, 40).map(x => `<button class="ct" data-apn="${esc(x.pn)}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join(''); };
+        const al = $('aList'); if (al) al.onclick = e => { const b = e.target.closest('[data-apn]'); if (!b) return; const cc = contracts().find(x => x.pn === b.dataset.apn && String(cidOf(x) ?? '') === b.dataset.acid); if (!cc) return; a.pn = cc.pn; a.cid = cidOf(cc) ?? null; a.q = ''; const v = cc.visits.find(x => x.state === 'due') || cc.visits.find(x => x.state === 'late'); a.visit = v ? v.no : ''; draw(); };
+        const aq = $('aQ'); if (aq) aq.oninput = () => { a.q = aq.value; const y = $('aList'); const q2 = a.q.trim().toLowerCase(), k2 = pnKey(q2); y.innerHTML = contracts().filter(x => !q2 || (k2 && pnKey(x.pn).includes(k2)) || (x.name + ' ' + (x.customer || '')).toLowerCase().includes(q2)).slice(0, 40).map(x => `<button class="ct" data-apn="${esc(x.pn)}" data-acid="${esc(cidOf(x) ?? '')}"><span class="pn n">${esc(x.pn)}</span><span><b>${esc(x.name)}</b><span class="sub">${esc(x.customer || '')}</span></span></button>`).join(''); };
         document.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { a.visit = b.dataset.av; draw(); });
       },
     };
   },
 
   // ---- step 3b: which checklist
-  forms: () => ({
-    title: 'Fill a checklist', sub: vName(), back: 'what',
-    html: checksHtml(),
-    wire: () => { const fl = $('formList'); if (fl) fl.onclick = e => { const b = e.target.closest('[data-key]'); if (b) openForm(b.dataset.key); }; },
-  }),
-
   // ---- checklists not finished, from home
   drafts: () => ({
     title: 'Continue a checklist', back: 'home',
@@ -5885,7 +6108,7 @@ const SCREENS = {
 
   // ---- step 4: one zip for WhatsApp
   send: () => ({
-    title: 'Step 4: Send to office', back: S.contract && S.visit ? 'what' : 'home',
+    title: 'Send to office', sub: 'Everything that waits on this phone', back: S.sendBack && S.sendBack !== 'send' && SCREENS[S.sendBack] ? S.sendBack : 'home',
     html: mineHtml(),
     wire: () => {
       const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
@@ -5895,11 +6118,32 @@ const SCREENS = {
   }),
 };
 
+SCREENS.forms = () => SCREENS.what();
+
+/** v0.41.13: Finished / Not yet only put a checklist in the next WhatsApp file: it is sent when that file is shared. So where it
+ *  is comes from the box: 'ready' (waits for Send), 'sent' (in a file shared), 'office' (Site Hub has it); '' = not finished
+ *  (or changed after). d.sentAt is when it was finished. */
+function shareOf(d) {
+  if (!d.sentAt || d.updAt > d.sentAt) return { k: '' };
+  const xs = (S.box || []).filter(x => x.kind === 'checklist' && x.sid === d.sid);
+  if (xs.some(x => x.state === 'ready')) return { k: 'ready' };
+  const s = xs.filter(x => x.state === 'sent').sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1))[0];
+  return s ? { k: s.got ? 'office' : 'sent', at: s.sentAt } : { k: '' };
+}
 function draftState(d) {
-  if (d.sentAt && d.updAt > d.sentAt) return 'Changed after you sent it';
-  if (d.st === 'progress' && d.sentAt) return 'In progress · sent ' + esc(day(d.sentAt));
-  if (d.st === 'progress') return 'In progress · not sent yet';
-  return 'Not sent yet';
+  const sh = shareOf(d), pr = d.st === 'progress' ? 'In progress · ' : '';
+  if (d.sentAt && d.updAt > d.sentAt) return 'Changed after you finished it';
+  if (sh.k === 'ready') return pr + 'not sent yet: press Send';
+  if (sh.k === 'sent') return pr + 'sent ' + esc(day(sh.at));
+  if (sh.k === 'office') return pr + 'at the office ✓';
+  return d.st === 'progress' ? 'In progress · not sent yet' : 'Not finished';
+}
+function shareTag(d) {
+  const sh = shareOf(d), lb = d.label ? ' · ' + esc(d.label) : '', pr = d.st === 'progress' ? ', in progress' : '';
+  if (sh.k === 'office') return `<span class="tag ok">At the office${pr}${lb}</span>`;
+  if (sh.k === 'sent') return `<span class="tag go">Sent${pr}${lb}</span>`;
+  if (sh.k === 'ready') return `<span class="tag wait">Not sent yet${pr}${lb}</span>`;
+  return `<span class="tag wait">${d.sentAt ? 'Changed' : 'Not finished'}${lb}</span>`;
 }
 
 function manualHtml() {
@@ -5915,7 +6159,7 @@ function ctList() {
   const rec = S.recent.map(pnKey);
   all = all.slice().sort((a, b) => { const ra = rec.indexOf(pnKey(a.pn)), rb = rec.indexOf(pnKey(b.pn)); return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb); });
   if (!all.length) return `<p class="muted small">${S.list ? 'No contract with this number or name.' : ''}</p>`;
-  return all.slice(0, 60).map(c => `<button class="ct" data-pn="${esc(c.pn)}"><span class="pn n">${esc(c.pn)}</span><span><b>${esc(c.name)}</b><span class="sub">${esc(c.customer || '')}${rec.includes(pnKey(c.pn)) ? ' · last used' : ''}</span></span></button>`).join('');
+  return all.slice(0, 60).map(c => `<button class="ct" data-pn="${esc(c.pn)}" data-cid="${esc(cidOf(c) ?? '')}"><span class="pn n">${esc(c.pn)}</span><span><b>${esc(c.name)}</b><span class="sub">${esc(c.customer || '')}${rec.includes(pnKey(c.pn)) ? ' · last used' : ''}</span></span></button>`).join('');
 }
 
 function visitsHtml(c) {
@@ -5923,8 +6167,8 @@ function visitsHtml(c) {
   return `<div class="visits">${c.visits.map(v => `<button class="vb ${v.state} ${S.visit && S.visit.no === v.no ? 'on' : ''}" data-v="${esc(v.no)}"><b>Visit #${esc(v.no)}</b><span class="n">${esc(day(v.date))}</span><span class="st">${STATE[v.state] || ''}</span></button>`).join('')}</div>`;
 }
 
-function pickContract(pn) {
-  const c = contracts().find(x => x.pn === pn); if (!c) return;
+function pickContract(pn, cid) {
+  const c = contracts().find(x => x.pn === pn && (cid == null || String(cidOf(x) ?? '') === String(cid))); if (!c) return;
   S.contract = c; S.q = '';
   S.recent = [c.pn].concat(S.recent.filter(x => pnKey(x) !== pnKey(c.pn))).slice(0, 8); keep('recent', S.recent);
   S.visit = c.visits.find(v => v.state === 'due') || c.visits.find(v => v.state === 'late') || null;
@@ -5951,7 +6195,7 @@ function shrink(file) {
 // ----------------------------------------------------------- checklists: the list of forms on the visit
 function visitDrafts() {
   if (!S.contract || !S.visit) return [];
-  return Object.values(S.drafts).filter(d => pnKey(d.pn) === pnKey(S.contract.pn) && d.visit === S.visit.no);
+  return Object.values(S.drafts).filter(d => onSite(d, S.contract) && d.visit === S.visit.no);
 }
 
 function checksHtml() {
@@ -5961,7 +6205,7 @@ function checksHtml() {
       const here = ck.filter(x => x.k === t.key), mine = dr.filter(d => d.key === t.key);
       const tags = here.map(x => x.st === 'progress' ? `<span class="tag wait">In progress${x.l ? ' · ' + esc(x.l) : ''}${x.s ? ' · ' + esc(x.s) : ''}</span>` : `<span class="tag ok">In Site Hub${x.l ? ' · ' + esc(x.l) : ''}</span>`)
         .concat((() => { const n = ((S.visit && S.visit.od) || []).filter(o => o.k === t.key).length; return n ? [`<span class="tag bad">${n} open from before</span>`] : []; })())
-        .concat(mine.map(d => d.sentAt && d.updAt <= d.sentAt ? `<span class="tag go">${d.st === 'progress' ? 'Sent, in progress' : 'Sent'}${d.label ? ' · ' + esc(d.label) : ''}</span>` : `<span class="tag wait">Not sent${d.label ? ' · ' + esc(d.label) : ''}</span>`));
+        .concat(mine.map(shareTag));
       return `<button class="form" data-key="${esc(t.key)}"><span class="no n">${esc(t.no)}</span><span class="sp"><b>${esc(t.name)}</b>${tags.length ? `<span class="tags">${tags.join('')}</span>` : ''}</span></button>`;
     }).join('')}</div>`;
 }
@@ -5973,13 +6217,21 @@ function openForm(key) {
   const pre = (S.contract.pre || []).filter(p => p.k === key);
   const opts = mine.map(d => ({ t: 'Continue ' + (d.label ? '"' + d.label + '"' : 'this one'), s: draftState(d), go: () => openDraft(d.sid, 'forms') }));
   const used = new Set(mine.map(d => (d.label || '').toLowerCase()));
+  // v0.41.14: a device form (extinguishers, hose reels ...) is ONE sheet a visit: the place of each device is its Location,
+  // on the device's own page, so no "which building" question before it. Old named sheets still open (Continue only).
+  const prog = ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.st === 'progress' && x.a);
+  if (t.kind === 'devices') {
+    if (mine.length === 1) return openDraft(mine[0].sid, 'forms');
+    if (!mine.length && prog.length === 1) return newDraft(t, prog[0].l || '', prog[0]);
+    if (!mine.length && !prog.length) return newDraft(t, '', null, true);
+  }
   // started on another day (maybe by another technician): the office's answers so far
   for (const x of ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.st === 'progress' && x.a)) {
     const l = (x.l || '').toLowerCase(); if (used.has(l)) continue; used.add(l);
     opts.unshift({ t: 'Continue' + (x.l ? ' · ' + x.l : ''), s: 'In progress: what was done before is filled', go: () => newDraft(t, x.l || '', x) });
   }
-  for (const p of pre) if (!used.has((p.l || '').toLowerCase())) opts.push({ t: 'New' + (p.l ? ' · ' + p.l : ''), s: 'Starts from last time on this contract', go: () => newDraft(t, p.l || '') });
-  if (!pre.length || mine.length || used.size) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (you give it a name)' : 'Empty', go: () => newDraft(t, '') });
+  if (t.kind !== 'devices') for (const p of pre) if (!used.has((p.l || '').toLowerCase())) opts.push({ t: 'New' + (p.l ? ' · ' + p.l : ''), s: 'Starts from last time on this contract', go: () => newDraft(t, p.l || '') });
+  if (t.kind !== 'devices' && (!pre.length || mine.length || used.size)) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (you give it a name)' : 'Empty', go: () => newDraft(t, '') });
   if (opts.length === 1) return opts[0].go();
   dialog(`<h3>${esc(t.name)}</h3>${opts.map((o, i) => `<button class="opt" data-o="${i}">${esc(o.t)}<small>${esc(o.s)}</small></button>`).join('')}
     <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, b => { if (b.dataset.o !== 'x') opts[+b.dataset.o].go(); });
@@ -6007,12 +6259,12 @@ function officeAnswers(a) {
   return o;
 }
 function officeCk(d) {
-  const c = contracts().find(x => pnKey(x.pn) === pnKey(d.pn)), v = c && c.visits.find(x => x.no === d.visit);
+  const c = siteOf(d), v = c && c.visits.find(x => x.no === d.visit);
   return v && (v.ck || []).find(x => x.k === d.key && (x.l || '').toLowerCase() === (d.label || '').trim().toLowerCase() && x.st === 'progress' && x.a);
 }
 /** A checklist on this phone, opened again after a newer list came: what others did meanwhile fills its blanks. */
 function fillFromOffice(d) {
-  const x = officeCk(d), t = form(d.key); if (!x || !t || !S.list || d.office === S.list.madeAt) return;
+  const x = officeCk(d), t = form(d.key); if (!x || !t || !S.list || d.office === S.list.madeAt) return 0;
   const o = officeAnswers(x.a), a = d.answers; let n = 0;
   for (const [k, v] of Object.entries(o.items)) { const m = a.items[k]; if (!m || (!m.v && !m.r)) { a.items[k] = Object.assign(v, m && m.ph ? { ph: m.ph.concat(v.ph || []) } : {}); n++; } }
   if (o.mats && !(a.mats || []).length) a.mats = o.mats;
@@ -6028,17 +6280,35 @@ function fillFromOffice(d) {
   }
   for (const [k, v] of Object.entries(x.h || {})) if (!d.header[k]) d.header[k] = v;
   d.office = S.list.madeAt; d.st = d.st || 'progress'; saveDrafts();
-  if (n) toast(`${n} answers done by others were added from the office list.`);
+  return n;
 }
 
-function newDraft(t, label, ck) {
+/** v0.41.14: the devices of every sheet of this form on the contract (last time), in one list; a sheet's name (the building)
+ *  goes in front of the Location of its devices (Store · Level 1), so the technician still sees where each one is. */
+function preAll(t) {
+  const ps = ((S.contract && S.contract.pre) || []).filter(p => p.k === t.key);
+  if (!ps.length) return null;
+  const main = ps.find(p => !p.l) || ps[0], hasLoc = (t.fields || []).some(f => f.k === 'loc'), rows = [], seen = new Set();
+  for (const p of ps) for (const r of ((p.a && p.a.rows) || [])) {
+    if (!r.f || !Object.keys(r.f).length) continue;
+    const f = Object.assign({}, r.f), l0 = String(f.loc || '').trim();
+    if (p.l && hasLoc && !l0.toLowerCase().includes(p.l.toLowerCase())) f.loc = l0 ? p.l + ' · ' + l0 : p.l;
+    const sig = JSON.stringify(Object.keys(f).sort().map(k => [k, f[k]]));
+    if (!seen.has(sig)) { seen.add(sig); rows.push({ f }); }
+  }
+  const plates = {}, facts = {};
+  for (const p of ps.slice().reverse()) { Object.assign(plates, (p.a && p.a.plates) || {}); Object.assign(facts, (p.a && p.a.facts) || {}); }
+  return { k: t.key, l: '', h: main.h, a: { plates, facts, rows } };
+}
+
+function newDraft(t, label, ck, all) {
   const c = S.contract, v = S.visit;
-  const pre = (c.pre || []).find(p => p.k === t.key && (p.l || '').toLowerCase() === label.toLowerCase());
+  const pre = all ? preAll(t) : (c.pre || []).find(p => p.k === t.key && (p.l || '').toLowerCase() === label.toLowerCase());
   const header = Object.assign({}, (pre && pre.h) || {}, (ck && ck.h) || {});
   let answers = { items: {}, plates: Object.assign({}, (pre && pre.a && pre.a.plates) || {}), rows: [], facts: Object.assign({}, (pre && pre.a && pre.a.facts) || {}) };
   if (t.kind === 'devices') answers.rows = ((pre && pre.a && pre.a.rows) || []).filter(r => r.f && Object.keys(r.f).length).map(r => ({ f: Object.assign({}, r.f), c: {} }));
   if (ck) answers = officeAnswers(ck.a);
-  const d = { sid: uid('s'), pn: c.pn, visit: v.no, cname: c.name, key: t.key, label, tenure: defTenure(t, c.pv, v.date), header, answers, remarks: '',
+  const d = { sid: uid('s'), pn: c.pn, cid: cidOf(c), visit: v.no, cname: c.name, key: t.key, label, tenure: defTenure(t, c.pv, v.date), header, answers, remarks: '',
     updAt: nowIso(), sentAt: '', fromPre: !!pre || !!ck, st: ck ? 'progress' : '', office: ck && S.list ? S.list.madeAt : '' };
   S.drafts[d.sid] = d; saveDrafts();
   openDraft(d.sid, 'forms');
@@ -6047,15 +6317,41 @@ function newDraft(t, label, ck) {
 function openDraft(sid, back) {
   const d = S.drafts[sid]; if (!d) return toast('The checklist is not on this phone', true);
   if (!form(d.key)) return toast('This form is not in this version of the page', true);
-  fillFromOffice(d);
-  S.edit = { sid, page: 0, dev: -1, notes: {}, back: back || 'forms', camFor: null };
+  const wasSent = d.sentAt && d.updAt <= d.sentAt;
+  const got = fillFromOffice(d);
+  if (wasSent) d.sentSig = sigOf(d);                  // as sent (what others did, from the office list, is there already)
+  S.edit = { sid, page: 0, dev: -1, notes: {}, back: back || 'forms', camFor: null, land: '' };
+  if (!S.sendBackEdit) {
+    const at = resumeAt(form(d.key), d);
+    if (at.page) {
+      const a0 = d.answers, fromOthers = got || Object.values(a0.items).some(x => x.b && x.b !== S.name) || a0.rows.some(r => r.b && r.b !== S.name);
+      Object.assign(S.edit, { page: at.page, dev: at.dev });
+      S.edit.land = `${got ? got + ' answers done by others were added from the office list. ' : fromOthers ? 'What others did before is filled. ' : ''}You are on the first empty part (${esc(at.what)}). <b>Tap the count at the top</b> to go to any part.`;
+    } else if (got) S.edit.land = `${got} answers done by others were added from the office list.`;
+  }
+  if (S.sendBackEdit) { S.edit.page = S.sendBackEdit.page; S.edit.dev = S.sendBackEdit.dev == null ? -1 : S.sendBackEdit.dev; S.edit.back = S.sendBackEdit.back; S.sendBackEdit = null; }
   window.scrollTo(0, 0);
   drawEditor();
 }
+/** v0.41.11: a checklist opened again starts at its first step with a blank (the first device not finished), not at step 1.
+ *  Nothing answered yet: step 1 (its details). All answered: Check and finish. */
+function resumeAt(t, d) {
+  const pages = pagesOf(t), a = d.answers, s = stats(t, a);
+  if (!s.done) return { page: 0, dev: -1 };
+  if (t.kind === 'devices') {
+    const i = pages.findIndex(p => p.k === 'devices');
+    const dev = t.checks.length ? a.rows.findIndex(r => t.checks.some(c => !(r.c || {})[c.k])) : -1;
+    if (dev >= 0) return { page: i, dev, what: `device ${dev + 1} of ${a.rows.length}` };
+    return { page: pages.length - 1, dev: -1, what: 'all devices are done, check and finish' };
+  }
+  const i = pages.findIndex(p => p.k === 'items' && t.groups[p.gi].sections[p.si].items.slice(p.from, p.to).some(it => !(a.items[it.k] || {}).v));
+  if (i >= 0) return { page: i, dev: -1, what: `step ${i + 1} of ${pages.length}` };
+  return { page: pages.length - 1, dev: -1, what: 'all is answered, check and finish' };
+}
 
 // ----------------------------------------------------------- checklists: one page at a time
-const PER_PAGE = 5;
-const segHtml = (v, attrs) => `<span class="seg" ${attrs}>${['Y', 'N', 'NA'].map(x => `<button data-v="${x}" class="${v === x ? 'on' : ''}">${x === 'NA' ? 'N/A' : x}</button>`).join('')}</span>`;
+const PER_PAGE = 10;
+const segHtml = (v, attrs) => `<span class="seg" ${attrs}>${['Y', 'N', 'NA'].map(x => `<button data-v="${x}" class="${v === x ? 'on' : ''}">${x === 'NA' ? 'N/A' : x === 'Y' ? 'Pass' : 'Fail'}</button>`).join('')}</span>`;
 const allItems = t => t.groups.flatMap(g => g.sections.flatMap(s => s.items));
 
 /** The pages of a form: details, then a few items at a time (or the devices), the remarks, the review. */
@@ -6083,7 +6379,7 @@ function stats(t, a) {
 
 function drawEditor() {
   const e = S.edit, d = S.drafts[e.sid], t = form(d.key), a = d.answers;
-  e.od = odOf(d.pn, d.visit, d.key, d.label);
+  e.od = odOf(d, d.visit, d.key, d.label);
   const pages = pagesOf(t); if (e.page >= pages.length) e.page = pages.length - 1;
   const pg = pages[e.page], last = e.page === pages.length - 1;
   const inDevice = pg.k === 'devices' && e.dev >= 0 && a.rows[e.dev];
@@ -6092,69 +6388,139 @@ function drawEditor() {
   else if (pg.k === 'start') { title = 'About this checklist'; html = startHtml(t, d); }
   else if (pg.k === 'facts') { title = 'System details'; html = factsHtml(t, a); }
   else if (pg.k === 'plate') { title = t.groups[pg.gi].title || 'Name plate'; html = `<div class="card"><label class="field"><span>${esc(t.groups[pg.gi].plate)}</span><textarea class="ltr" rows="6" data-plate="${pg.gi}">${esc(a.plates[pg.gi] || '')}</textarea></label><p class="muted small">Copy what is on the plate. You can leave it empty.</p></div>`; }
-  else if (pg.k === 'items') { const g = t.groups[pg.gi], s = g.sections[pg.si]; title = s.title || g.title || t.name; html = itemsPageHtml(t, a, pg); }
+  else if (pg.k === 'items') { const g = t.groups[pg.gi], s = g.sections[pg.si]; title = niceText(s.title || g.title || t.name); html = itemsPageHtml(t, a, pg); }
   else if (pg.k === 'devices') { title = t.kind === 'devices' && !t.checks.length ? 'Entries' : 'Devices'; html = devicesListHtml(t, a); }
-  else if (pg.k === 'remarks') { title = 'Remarks'; html = `<div class="card"><label class="field"><span>ADDITIONAL REMARKS (if any)</span><textarea id="eRem" class="ltr" rows="5" maxlength="1000">${esc(d.remarks || '')}</textarea></label>${t.legend ? `<div class="legend">${esc(t.legend)}</div>` : ''}</div>`; }
+  else if (pg.k === 'remarks') { title = 'Remarks'; html = `<div class="card"><h3 class="lbl">Remarks</h3><label class="field"><span>Additional remarks (if any)</span><textarea id="eRem" class="ltr" rows="5" maxlength="1000">${esc(d.remarks || '')}</textarea></label>${t.legend ? `<div class="legend">${esc(t.legend)}</div>` : ''}</div>`; }
   else { title = 'Check and finish'; html = reviewHtml(t, d); }
-  const pct = Math.round(100 * (e.page + 1) / pages.length);
-  $('app').innerHTML = `<header><div class="bar"><button class="pen big-back" id="eTop" aria-label="Close">${SVG.x}</button>
-      <div class="sp"><h1>${esc(title)}</h1><small>${esc(t.name)}${d.label ? ' · ' + esc(d.label) : ''} · ${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</small></div></div>
-    <div class="pbar"><div class="pt"><span>Step ${e.page + 1} of ${pages.length}</span><span class="n" id="eStat">${esc(statText(t, stats(t, a)))}</span></div><div class="prog"><i style="width:${pct}%"></i></div></div></header>
-  <main id="eBody">${html}<input type="file" id="ckCam" accept="image/*" capture="environment"></main>
-  ${inDevice ? bar(`<button class="btn big" id="dList">${SVG.left}Devices</button>`, `<button class="btn pri big" id="dDone">${next}</button>`)
+  const pct = Math.round(100 * (e.page + 1) / pages.length), st = stats(t, a);
+  const pill = t.kind === 'devices' ? (inDevice ? `${Object.keys(a.rows[e.dev].c || {}).length} / ${t.checks.length}` : `${st.rows} ${st.rows === 1 ? 'device' : 'devices'}`) : `${st.done} / ${st.total}`;
+  if (pg.k === 'start') next = 'Start inspection';
+  const sumLine = pg.k === 'items' || inDevice ? (() => {
+    const done = inDevice ? Object.keys(a.rows[e.dev].c || {}).length : st.done, total = inDevice ? t.checks.length : st.total;
+    const nn = inDevice ? Object.values(a.rows[e.dev].c || {}).filter(v => v === 'N').length : st.n;
+    return `<div class="sumline"><span><b class="n">${done}</b> of <b class="n">${total}</b> answered</span>${nn ? `<span class="def">${SVG.alert}${nn} ${nn === 1 ? 'Defect' : 'Defects'}</span>` : ''}</div>`; })() : '';
+  $('app').innerHTML = `<header class="edh"><div class="bar"><button class="pen big-back" id="eTop" aria-label="Close">${SVG.left}</button>
+      <div class="sp"><h1>${esc(title)}</h1><small>${esc(t.name)}${d.label ? ' · ' + esc(d.label) : ''} · ${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</small></div>
+      <button class="pill n" id="eStat" title="${esc(statText(t, st))}" aria-label="Go to a part of the checklist">${esc(pill)}${SVG.list}</button>${sendBtn(true)}</div>
+    <div class="pbw"><div class="pbar" id="eMap"><div class="prog"><i style="width:${pct}%"></i></div><div class="pt"><span>Step ${e.page + 1} of ${pages.length}</span><span>${esc(statText(t, st))}</span></div></div></div></header>
+  <main id="eBody" class="ed ${pg.k === 'start' ? 'ed-start' : ''}">${e.land ? `<div class="land">${SVG.right}<span>${e.land}</span></div>` : ''}${html}<input type="file" id="ckCam" accept="image/*" capture="environment"></main>
+  ${inDevice ? bar(`<button class="btn big" id="dList">${SVG.left}Devices</button>`, `<button class="btn pri big" id="dDone">${SVG.ok}${next}</button>`, sumLine)
     : last ? bar(`<button class="btn big" id="eBack">${SVG.left}Back</button>`, '<span></span>')
-    : bar(e.page ? `<button class="btn big" id="eBack">${SVG.left}Back</button>` : '<span></span>', `<button class="btn pri big" id="eNext">${next}${SVG.right}</button>`)}`;
+    : bar(e.page ? `<button class="btn big" id="eBack">${SVG.left}Back</button>` : '<span></span>', `<button class="btn pri big" id="eNext">${pg.k === 'start' ? SVG.play + next : next + SVG.right}</button>`, sumLine)}`;
+  e.land = '';
   wireEditor(d, t, pages);
 }
+
+/** What is still empty on a page of the checklist (the map, and where a checklist opens again). */
+function pageLeft(t, a, p) {
+  if (p.k === 'items') { const its = t.groups[p.gi].sections[p.si].items.slice(p.from, p.to); return { left: its.filter(it => !(a.items[it.k] || {}).v).length, total: its.length, n: its.filter(it => (a.items[it.k] || {}).v === 'N').length }; }
+  if (p.k === 'devices') { const tot = a.rows.length * t.checks.length, done = a.rows.reduce((n, r) => n + Object.keys(r.c || {}).length, 0); return { left: a.rows.length ? tot - done : 1, total: tot, n: a.rows.reduce((n, r) => n + Object.values(r.c || {}).filter(v => v === 'N').length, 0) }; }
+  return null;
+}
+function pageName(t, p) {
+  if (p.k === 'start') return 'About this checklist';
+  if (p.k === 'facts') return 'System details';
+  if (p.k === 'plate') return niceText(t.groups[p.gi].title || 'Name plate');
+  if (p.k === 'items') { const g = t.groups[p.gi], sc = g.sections[p.si]; return `${niceText(sc.title || g.title || t.name)} · ${p.from + 1}–${p.to}`; }
+  if (p.k === 'devices') return t.checks.length ? 'Devices' : 'Entries';
+  return p.k === 'remarks' ? 'Remarks' : 'Check and finish';
+}
+const firstEmpty = (t, a) => { const ps = pagesOf(t); const i = ps.findIndex(p => { const l = pageLeft(t, a, p); return l && l.left > 0; }); return i < 0 ? ps.length - 1 : i; };
+function mapDialog(d, t) {
+  const e = S.edit, ps = pagesOf(t), a = d.answers;
+  dialog(`<h3>Go to</h3><div class="map">${ps.map((p, i) => { const l = pageLeft(t, a, p);
+      const st = !l ? '' : l.left === 0 ? `<span class="tag ok">${SVG.ok}Done</span>` : `<span class="tag wait">${l.left} empty</span>`;
+      return `<button class="opt ${i === e.page ? 'cur' : ''}" data-o="${i}"><span class="n mn">${i + 1}</span><span class="sp">${esc(pageName(t, p))}${l && l.n ? ` <span class="tag bad">${l.n} fail</span>` : ''}</span>${st}</button>`; }).join('')}</div>
+    <div class="actions"><button class="btn" data-o="x">Close</button></div>`,
+    b => { if (b.dataset.o === 'x') return; saveDrafts(); e.page = +b.dataset.o; e.dev = -1; window.scrollTo(0, 0); drawEditor(); });
+  setTimeout(() => { const c = document.querySelector('#dlg .opt.cur'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 30);
+}
 const statText = (t, s) => t.kind === 'devices'
-  ? `${s.rows} devices` + (s.n ? ` · ${s.n} N` : '')
-  : `${s.done}/${s.total} answered` + (s.n ? ` · ${s.n} N` : '');
+  ? `${s.rows} ${s.rows === 1 ? 'device' : 'devices'}` + (s.n ? ` · ${s.n} ${s.n === 1 ? 'defect' : 'defects'}` : '')
+  : `${s.done}/${s.total} answered` + (s.n ? ` · ${s.n} ${s.n === 1 ? 'defect' : 'defects'}` : '');
 
 // v0.38: the form's reference no. (the admin's, else the form's own Doc.No)
 const refOf = t => { const r = S.list && S.list.refs; return r && typeof r[t.key] === 'string' ? r[t.key] : (t.ref || ''); };
 // v0.41: the defects the visits before this one left open (from the office's list / the site link)
 const devKey = r => { const f = (r && r.f) || {}; for (const k of ['tag', 'loc', 'addr', 'zone', 'desc']) { const v = String(f[k] || '').trim(); if (v) return v.toLowerCase(); } return ''; };
-function visitOf(pn, no) { const c = contracts().find(x => pnKey(x.pn) === pnKey(pn)); return c && (c.visits || []).find(v => v.no === no); }
+function visitOf(d, no) { const c = siteOf(d); return c && (c.visits || []).find(v => v.no === no); }
 /** The open defects of a form (and its name) on a visit. */
-function odOf(pn, no, key, label) {
-  const v = visitOf(pn, no);
+function odOf(d, no, key, label) {
+  const v = visitOf(d, no);
   return ((v && v.od) || []).filter(o => o.k === key && (o.l || '').toLowerCase() === (label || '').toLowerCase());
 }
-const odNote = o => `<div class="odn">Open since visit #${esc(o.s)}${o.r ? ': ' + esc(o.r) : ''}<small>Y = fixed now · N = still there</small></div>`;
+const odNote = o => `<div class="odn">Open since visit #${esc(o.s)}${o.r ? ': ' + esc(o.r) : ''}<small>Pass = fixed now · Fail = still there</small></div>`;
 
 function startHtml(t, d) {
-  const visit = contracts().find(c => pnKey(c.pn) === pnKey(d.pn)) || (S.contract && pnKey(S.contract.pn) === pnKey(d.pn) ? S.contract : {});
+  const visit = siteOf(d) || (onSite(d, S.contract) ? S.contract : {});
   const v = (visit.visits || []).find(x => x.no === d.visit) || {};
   const twin = (v.ck || []).find(x => x.k === d.key && (x.l || '').toLowerCase() === (d.label || '').toLowerCase());
   const fromOthers = Object.values(d.answers.items).some(x => x.b && x.b !== S.name) || d.answers.rows.some(r => r.b && r.b !== S.name);
-  return `${d.st === 'progress' ? `<div class="note">This checklist is in progress${d.sentAt ? ', last sent ' + esc(day(d.sentAt)) : ''}.${fromOthers ? ' What others did before is filled.' : ''} Fill what you do today, then send it.</div>`
-      : d.sentAt ? `<div class="note">You sent it on ${esc(day(d.sentAt))}. If you change it and send it again, the office gets the new one.</div>` : ''}
-    ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Y = fixed now, N = still there).</div>` : ''}
-    ${twin && twin.st !== 'progress' && !d.sentAt ? `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. If this one is for another place, give it a name below (for example Tower B).</div>` : ''}
-    <div class="card">
-      ${refOf(t) ? `<p class="muted small docno" style="margin:0 0 8px">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}
-      <label class="field"><span>SERVICE TENURE</span><select id="eTen" class="ltr"><option value=""></option>${(t.tenures || []).map(x => `<option ${x === d.tenure ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <label class="field"><span>Name (only if there is more than one on this visit, for example Tower B)</span><input id="eLabel" class="ltr" maxlength="100" value="${esc(d.label)}"></label>
+  const sh = shareOf(d), where = sh.k === 'ready' ? ' It waits in the next WhatsApp file: press Send at the top.' : sh.k === 'sent' ? ` Last sent ${esc(day(sh.at))}.` : sh.k === 'office' ? ' The office has it.' : '';
+  return `${d.st === 'progress' ? `<div class="note">This checklist is in progress.${where}${fromOthers ? ' What others did before is filled.' : ''} Fill what you do today, then press Not yet or Finished.</div>`
+      : d.sentAt ? `<div class="note">You finished it on ${esc(day(d.sentAt))}.${where} If you change it, press Finished again: the office gets the new one.</div>` : ''}
+    ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Pass = fixed now, Fail = still there).</div>` : ''}
+    ${twin && twin.st !== 'progress' && !d.sentAt ? `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is for another place, give it a name below (for example Tower B).'}</div>` : ''}
+    <div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>Planned Preventive Maintenance</p>
+      ${refOf(t) ? `<p class="muted small docno">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}</div></div>
+    <div class="info">
+      ${irow(SVG.cal, 'Date of service', niceDate(v.date) || niceDate(today()))}
+      ${irow(SVG.bld, 'Client', visit.customer || '')}
+      ${irow(SVG.pin, 'Site', (visit.name || d.cname || '') + ' · ' + pnShow(d.pn))}
+      ${irow(SVG.map, 'Visit', '#' + d.visit + (d.label ? ' · ' + d.label : ''))}
     </div>
-    <div class="card"><details ${d.fromPre ? '' : 'open'}><summary class="sum">${t.kind === 'devices' ? 'Servicer and description' : 'Equipment location, servicer'}${d.fromPre ? ' · filled from last time' : ''}</summary>
-      ${hdrFor(t).map(([k, l]) => `<label class="field"><span>${l}</span>${k === 'description' ? `<textarea data-h="${k}" class="ltr" rows="2">${esc(d.header[k] || '')}</textarea>` : `<input data-h="${k}" class="ltr" value="${esc(d.header[k] || '')}">`}</label>`).join('')}</details></div>`;
+    ${(t.tenures || []).length ? `<h3 class="lbl">Service Tenure</h3><div class="chips">${t.tenures.map(x => `<button data-ten="${esc(x)}" class="${x === d.tenure ? 'on' : ''}">${esc(niceName(x))}</button>`).join('')}</div>` : ''}
+    <select id="eTen" class="hide"><option value=""></option>${(t.tenures || []).map(x => `<option ${x === d.tenure ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <details class="acc" ${d.fromPre ? '' : 'open'}><summary><b>${t.kind === 'devices' ? 'Service details' : 'Asset details'}</b>${d.fromPre ? '<span class="tag go">filled from last time</span>' : ''}<i class="chv">${SVG.chev}</i></summary>
+      <div class="arows">
+        ${t.kind === 'devices' && !d.label ? '' : `<label class="arow"><span>${SVG.pin}Name on this visit</span><input id="eLabel" class="ltr" maxlength="100" value="${esc(d.label)}" placeholder="only if more than one (Tower B)"></label>`}
+        ${hdrFor(t).map(([k, l]) => `<label class="arow ${k === 'description' ? 'tall' : ''}"><span>${k === 'location' ? SVG.map : k === 'servicer' ? SVG.bld : SVG.list}${esc(niceName(l))}</span>${k === 'description' ? `<textarea data-h="${k}" class="ltr" rows="2">${esc(d.header[k] || '')}</textarea>` : `<input data-h="${k}" class="ltr" value="${esc(d.header[k] || '')}">`}</label>`).join('')}
+      </div></details>`;
 }
+const irow = (ic, l, v) => `<div class="irow"><i>${ic}</i><span><small>${esc(l)}</small><b>${esc(v || '–')}</b></span></div>`;
+/** Display only: the forms are in capitals ("FIRE HOSE REEL"), the screen shows "Fire Hose Reel" (short words in capitals stay: FM-200, PRV). */
+const niceName = x => /[a-z]/.test(x) ? x : String(x).toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (m, p, c) => p + c.toUpperCase()).replace(/\b(Fm|Prv|Fhr|Fdc|Zcv|Cbs|Scba|Ul|Fm|Psi|Gpm|Ppm|Fa|Ac|Dc|Led|Ip)\b/g, w => w.toUpperCase());
+const ACR = /^(FHR|FDC|PRV|ZCV|CBS|SCBA|NFPA|UL|FM|FACP|LED|PSI|GPM|AC|DC|OS&Y|OS|Y|PIV|MCP|SLC|NAC|BMS|HVAC|CO2|LPG|NRV|VFD|PLC|ID|UPS|ATS|IO|I\/O|AHU|PA|EOL|MCB|DB|NC|NO|CCTV|GPS|RPM|KPA|KG|L)$/;
+/** Display only: "CHECK PACKING GLAND TIGHTNESS" → "Check packing gland tightness" (FHR, FM-200, 4" ... stay as they are). */
+const niceText = x => /[a-z]/.test(x) ? x : String(x).replace(/[A-Za-z][A-Za-z0-9&\/-]*/g, (w, i) => ACR.test(w) || /\d/.test(w) ? w : (i === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase())).replace(/^([^A-Za-z]*)([a-z])/, (m, a, b) => a + b.toUpperCase());
+const shortLabel = l => niceName(String(l).split(':')[0].split(' - ')[0].trim());
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const niceDate = x => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || ''); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
 
 function itemsPageHtml(t, a, pg) {
   const g = t.groups[pg.gi], s = g.sections[pg.si], its = s.items.slice(pg.from, pg.to);
-  return `${s.note ? `<p class="muted small" style="margin:0 4px 8px">${esc(s.note)}</p>` : ''}
-    <div class="ally"><span class="muted small">Items ${pg.from + 1}–${pg.to} of ${s.items.length}${g.title && s.title ? ' · ' + esc(g.title) : ''}</span><button class="btn sm" id="pageY">All Y on this page</button></div>
-    ${withActs(its, it => itemHtml(it, a.items[it.k] || {}), s.items)}`;
+  return `<div class="sechead"><div class="sp">${g.title && s.title ? `<small>${esc(niceText(g.title))}</small>` : ''}<b>${esc(niceText(s.title || g.title || t.name))}</b><span class="muted small">Items ${pg.from + 1}–${pg.to} of ${s.items.length}</span></div><button class="btn sm" id="pageY">${SVG.ok}All Pass</button></div>
+    ${s.note ? `<p class="muted small" style="margin:0 4px 8px">${esc(s.note)}</p>` : ''}
+    <div class="qlist">${withActs(its, it => itemHtml(it, a.items[it.k] || {}), s.items)}</div>`;
+}
+
+/** An item that asks for a reading (RECORD / READING / MEASURE): the reading is typed on its row, into its remark, with the unit
+ *  ("8.0" → "8.0 bar"). Nothing new goes to the office: it is the remark, as the technician wrote it on paper. */
+function readingOf(t) {
+  const u = String(t || '').toUpperCase();
+  if (!/\b(RECORD|READING|MEASURE)\b/.test(u) || /RECORD TAG|RECORD SERVICE|TEST DATE/.test(u)) return null;
+  const unit = /\(BAR\)/.test(u) ? 'bar' : /VOLTAGE\s*&\s*CURRENT|HEAD\s*&\s*FLOW|FLOW AND HEAD/.test(u) ? '' : /PRESSURE/.test(u) ? 'bar' : /VOLTAGE/.test(u) ? 'V' : /CURRENT/.test(u) ? 'A' : /DURATION/.test(u) ? 'min' : '';
+  return { unit };
+}
+const unitRe = u => new RegExp('\\s*' + u + '$', 'i');
+function readingHtml(rd, x, label, attr = 'data-r') {
+  const v = rd.unit ? String(x.r || '').replace(unitRe(rd.unit), '') : (x.r || '');
+  return `<div class="rdg"><label class="lbl2">${label}</label><div class="unitbox"><input class="rmk" ${attr} ${rd.unit ? `data-unit="${rd.unit}" inputmode="decimal"` : ''} placeholder="${rd.unit ? '0.0' : 'Reading'}" value="${esc(v)}" maxlength="1000">${rd.unit ? `<span>${rd.unit}</span>` : ''}</div></div>`;
 }
 
 function itemHtml(it, x) {
-  const meta = [it.a, it.f].filter(Boolean).join(' · ');
-  const open = x.v === 'N' || x.r || S.edit.notes[it.k];
+  const rd = readingOf(it.t);
+  const meta = [it.a, it.f].filter(Boolean).join(' · '), sub = [meta, it.r].filter(Boolean).join(' · ');
+  const open = x.v === 'N' || (!rd && x.r) || S.edit.notes[it.k] || (x.ph || []).length;
   const od = (S.edit.od || []).find(o => o.i === it.k);
-  return `<div class="q1 ${x.v === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-it="${esc(it.k)}"><div class="qt"><span class="nn n">${esc(it.no)}</span><span>${esc(it.t)}${meta || it.r ? `<small>${esc([meta, it.r].filter(Boolean).join(' · '))}</small>` : ''}</span></div>
-    ${od ? odNote(od) : ''}${segHtml(x.v, 'data-iv')}
-    ${open ? `<input class="rmk" data-r placeholder="${x.v === 'N' ? 'What is wrong? (remark)' : 'Remark'}" value="${esc(x.r || '')}" maxlength="1000">` : ''}
-    <div class="pa">${(x.ph || []).map(picHtml).join('')}<button class="btn sm cam" data-cam aria-label="Take a photo">${SVG.cam}${(x.ph || []).length ? '' : 'Photo'}</button>${open ? '' : `<button class="link small" data-pen>+ Remark</button>`}</div></div>`;
+  if (!open) return `<div class="q1 cmp ${rd ? 'rd' : ''}${od ? ' od' : ''}" data-it="${esc(it.k)}"><span class="nn n">${esc(it.no)}</span>
+    <div class="qx"><b>${esc(niceText(it.t))}</b><span class="tools">${sub ? `<small>${esc(sub)}</small>` : ''}<button class="mini" data-cam aria-label="Take a photo">${SVG.cam}</button><button class="mini" data-pen aria-label="Remark">${SVG.pen}</button></span></div>
+    ${segHtml(x.v, 'data-iv')}${od ? odNote(od) : ''}${rd ? readingHtml(rd, x, 'Reading') : ''}</div>`;
+  return `<div class="q1 exp ${x.v === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-it="${esc(it.k)}"><div class="xh"><span class="nn n">${esc(it.no)}</span><b>${esc(niceText(it.t))}${sub ? `<small>${esc(sub)}</small>` : ''}</b></div>
+    ${od ? odNote(od) : ''}<div class="xb">${segHtml(x.v, 'data-iv')}
+      ${rd ? readingHtml(rd, x, x.v === 'N' ? 'Reading / Defect Description <i>*</i>' : 'Reading') : `<label class="lbl2">${x.v === 'N' ? 'Defect Description <i>*</i>' : 'Remarks'}</label>
+      <input class="rmk" data-r placeholder="${x.v === 'N' ? 'What is wrong? (remark)' : 'Remark'}" value="${esc(x.r || '')}" maxlength="1000">`}
+      <div class="tiles"><button class="tile add" data-cam aria-label="Take a photo">${SVG.cam}<span>Add Photo</span></button>${(x.ph || []).map(picHtml).join('')}</div></div></div>`;
 }
 
 /** v0.37.1: the materials the system needs, typed at the end of the checklist (what, how many, unit): they are not in the
@@ -6194,22 +6560,43 @@ function rowName(t, r, i) {
 }
 const rowDone = (t, r) => { const vals = Object.values(r.c || {}); return { done: vals.length, n: vals.filter(v => v === 'N').length }; };
 
+/** v0.41.14: the devices of the last time come ready; the technician types the tag he sees: the list shows it, or offers to add it. */
+const normK = x => String(x || '').toLowerCase().replace(/[\s\-_/.#]+/g, '');
+function devFull(t, r) { return !t.checks.length ? Object.keys(r.f || {}).length > 0 : rowDone(t, r).done === t.checks.length; }
+function devRowsHtml(t, a) {
+  const noChecks = !t.checks.length, q = String((S.edit && S.edit.devQ) || '').trim(), ql = q.toLowerCase(), qn = normK(q);
+  const tagK = t.fields[0] && t.fields[0].k;
+  const hit = r => { const all = Object.values(r.f || {}).join(' '); return all.toLowerCase().includes(ql) || (qn && normK(all).includes(qn)); };
+  const row = i => { const r = a.rows[i]; const s = rowDone(t, r); const full = noChecks ? Object.keys(r.f || {}).length > 0 : s.done === t.checks.length;
+      return `<button class="ct dv" data-row="${i}"><span class="pn n">${i + 1}</span><span class="sp"><b>${esc(rowName(t, r, i))}</b>
+        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}${(() => { const k = devKey(r), n = k ? (S.edit.od || []).filter(o => o.d === k).length : 0; return n ? ` · <span class="odc">${n} open from before</span>` : ''; })()}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; };
+  const idx = a.rows.map((r, i) => i).filter(i => !q || hit(a.rows[i]));
+  const same = q && tagK && a.rows.some(r => normK((r.f || {})[tagK]) === qn);
+  const add = q && !same ? `<button class="btn pri big wide" id="addQ">+ Add ${noChecks ? 'a line' : 'a device'}: ${esc(q)}</button>` : '';
+  if (q) return idx.length ? idx.map(row).join('') + add : `<p class="muted small" style="margin:6px 4px">No ${noChecks ? 'line' : 'device'} has "${esc(q)}".</p>` + add;
+  if (noChecks) return idx.map(row).join('');         // a log: no checks, nothing is "done"
+  const open = idx.filter(i => !devFull(t, a.rows[i])), done = idx.filter(i => devFull(t, a.rows[i]));
+  return open.map(row).join('') + (done.length ? `<details class="donegrp"><summary>Done (${done.length})</summary>${done.map(row).join('')}</details>` : '');
+}
 function devicesListHtml(t, a) {
   const noChecks = !t.checks.length;
-  return `<p class="muted" style="margin:0 4px 10px">${a.rows.length ? `Tap a ${noChecks ? 'line' : 'device'} to fill it. Add more with the button below.` : `Add the first ${noChecks ? 'line' : 'device'}.`}</p>
-    ${a.rows.map((r, i) => { const s = rowDone(t, r); const full = noChecks ? Object.keys(r.f || {}).length > 0 : s.done === t.checks.length;
-      return `<button class="ct dv" data-row="${i}"><span class="pn n">${i + 1}</span><span class="sp"><b>${esc(rowName(t, r, i))}</b>
-        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}${(() => { const k = devKey(r), n = k ? (S.edit.od || []).filter(o => o.d === k).length : 0; return n ? ` · <span class="odc">${n} open from before</span>` : ''; })()}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; }).join('')}
+  return `<p class="muted" style="margin:0 4px 10px">${a.rows.length ? `Type the tag (or the place) you see: it finds the ${noChecks ? 'line' : 'device'}, or adds it.` : `Add the first ${noChecks ? 'line' : 'device'}.`}</p>
+    <div class="findadd"><label class="search">${SVG.search}<input id="devQ" type="search" autocomplete="off" placeholder="Find or add: FE-12, Store..." value="${esc((S.edit && S.edit.devQ) || '')}"></label><button class="btn" id="addRow2">+ Add</button></div>
+    <div id="devRows">${devRowsHtml(t, a)}</div>
     <div class="actions"><button class="btn pri big" id="addRow">+ Add ${noChecks ? 'a line' : 'a device'}</button></div>`;
 }
 
 function deviceHtml(t, r, i) {
-  return `<div class="card"><div class="fl">${t.fields.map(f => `<label class="field"><span>${esc(f.l)}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></div>
-    ${t.checks.length ? `<div class="ally"><span class="muted small">${t.checks.length} checks</span><button class="btn sm" id="devY">All Y</button></div>
-    ${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
-      return `<div class="q1 ${(r.c || {})[c.k] === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><div class="qt"><span class="nn n">${c.n || ci + 1}</span><span>${esc(c.t)}${c.g ? `<small>${esc(c.g)}</small>` : ''}</span></div>${od ? odNote(od) : ''}${segHtml((r.c || {})[c.k], 'data-cv')}</div>`; })}` : ''}
-    <div class="card"><label class="field"><span>REMARKS (if any)</span><input data-rr value="${esc(r.r || '')}" maxlength="1000"></label>
-      <div class="pa">${(r.ph || []).map(picHtml).join('')}<button class="btn sm cam" data-camrow>${SVG.cam}Photo of this ${t.checks.length ? 'device' : 'line'}</button></div>
+  const c0 = r.c || {}, rdc = t.checks.find(c => readingOf(c.t)), rdu = rdc ? readingOf(rdc.t) : null;
+  return `<div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>${esc(rowName(t, r, i))}</p></div></div>
+    <details class="acc" open><summary><b>Asset Details</b><i class="chv">${SVG.chev}</i></summary><div class="arows">
+      ${t.fields.map((f, fi) => `<label class="arow"><span title="${esc(f.l)}">${[SVG.list, SVG.pin, SVG.bld][fi] || SVG.list}${esc(shortLabel(f.l))}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></details>
+    ${t.checks.length ? `<div class="sechead"><div class="sp"><b>Inspection Checklist</b><span class="muted small">${t.checks.length} checks</span></div><button class="btn sm" id="devY">${SVG.ok}All Pass</button></div>
+    <div class="qlist">${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
+      return `<div class="q1 cmp ${c0[c.k] === 'N' ? 'no' : ''} ${c === rdc ? 'rd' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><span class="nn n">${c.n || ci + 1}</span><div class="qx"><b>${esc(niceText(c.t))}</b>${c.g ? `<span class="tools"><small>${esc(c.g)}</small></span>` : ''}</div>${segHtml(c0[c.k], 'data-cv')}${od ? odNote(od) : ''}${c === rdc ? readingHtml(rdu, r, 'Reading', 'data-rr') : ''}</div>`; })}</div>` : ''}
+    <div class="card"><h3 class="lbl ic">${SVG.cam}Photo Evidence</h3>
+      <div class="tiles">${(r.ph || []).map(picHtml).join('')}<button class="tile add" data-camrow>${SVG.cam}<span>Add Photo</span></button></div>
+      <h3 class="lbl">Remarks${rdc ? ' <small class="muted">(the reading is kept here too)</small>' : ''}</h3><textarea class="box" data-rr rows="3" maxlength="1000">${esc(r.r || '')}</textarea>
       <div class="actions"><button class="btn sm" id="dCopy">Copy to a new device</button><button class="btn sm bad" id="dDel">Delete this device</button></div></div>`;
 }
 
@@ -6225,27 +6612,35 @@ function factsHtml(t, a) {
 function reviewHtml(t, d) {
   const sheet = sheetOf(d, t), s = stats(t, sheet.answers), left = s.total - s.done;
   const nList = t.kind === 'devices'
-    ? sheet.answers.rows.flatMap((r, i) => t.checks.filter(c => r.c[c.k] === 'N').map(c => `${rowName(t, r, i)}: ${c.t}`))
-    : allItems(t).filter(it => (sheet.answers.items[it.k] || {}).v === 'N').map(it => `${it.no}. ${it.t}`);
+    ? sheet.answers.rows.flatMap((r, i) => t.checks.filter(c => r.c[c.k] === 'N').map(c => `${rowName(t, r, i)}: ${niceText(c.t)}`))
+    : allItems(t).filter(it => (sheet.answers.items[it.k] || {}).v === 'N').map(it => `${it.no}. ${niceText(it.t)}`);
   return `<div class="card"><div class="sum3">
       ${t.kind === 'devices' ? `<div><b class="n">${s.rows}</b><span>${t.checks.length ? 'devices' : 'lines'}</span></div>` : `<div><b class="n">${s.done}/${s.total}</b><span>answered</span></div>`}
-      <div class="y"><b class="n">${s.y}</b><span>Y</span></div><div class="nn2"><b class="n">${s.n}</b><span>N</span></div></div>
+      <div class="y"><b class="n">${s.y}</b><span>Pass</span></div><div class="nn2"><b class="n">${s.n}</b><span>Fail</span></div></div>
     ${left > 0 && t.checks !== undefined && (t.kind !== 'devices' || t.checks.length) ? `<div class="warn" style="margin-top:12px">${left} ${t.kind === 'devices' ? 'checks are' : 'items are'} still empty. Go back to fill them, or send it like this.</div>` : ''}
-    ${nList.length ? `<p style="margin:14px 0 6px"><b>N (not OK):</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${nList.length ? `<p class="defh">${SVG.alert}<b>Defects</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 </div>
     <div class="card" id="matCard"><h2>Materials needed</h2>
       <p class="muted small" style="margin-top:0">What this system needs (parts to buy or change). It goes to the office for the visit Summary, not in the checklist.</p>
       ${partsHtml(sheet.answers.mats)}
       <div class="actions"><button class="btn" data-part>+ Add a material</button></div></div>
     <div class="card fin"><h2>Is the work on this checklist finished?</h2>
-      <div class="actions col"><button class="btn pri big" id="eDone">${SVG.ok}Yes, finished</button><button class="btn big" id="eLater">Not yet, continue another day</button></div>
-      <p class="muted small" style="margin-bottom:0">Both go to the office in the next WhatsApp file. With <b>Not yet</b>, you or another technician continue it on another day.</p></div>
+      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>continue another day</small></button><button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button></div>
+      <p class="muted small" style="margin-bottom:0">Nothing is sent now: it waits on this phone. When the visit is done, press <b>Send</b> at the top</p></div>
     <div class="actions" style="margin-top:20px"><button class="btn sm bad" id="eDel">Delete this checklist from the phone</button></div>`;
 }
 
 let saveT = 0;
+/** v0.41.10: what a checklist says (not who or which day): the same as when it was sent = still sent. On Android, tapping a
+ *  box with text in it can fire "input" with nothing changed; that, or a Y tapped off and on again, is no change. */
+function sigOf(d) {
+  const a = d.answers || {}, srt = o => JSON.stringify(o, function (k, v) { return v === '' && !Array.isArray(this) ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((m, x) => (m[x] = v[x], m), {}) : v; });   // an empty box = none
+  return srt([d.label || '', d.tenure || '', d.remarks || '', d.header || {}, a.plates || {}, a.facts || {}, a.mats || [],
+    Object.keys(a.items || {}).sort().map(k => { const x = a.items[k] || {}; return [k, x.v || '', x.r || '', x.ph || []]; }).filter(x => x[1] || x[2] || x[3].length),
+    (a.rows || []).map(r => [r.f || {}, r.c || {}, r.r || '', r.ph || []])]);
+}
 function touch(d) {
-  d.updAt = nowIso();
+  d.updAt = d.sentAt && d.sentSig && sigOf(d) === d.sentSig ? d.sentAt : nowIso();
   clearTimeout(saveT); saveT = setTimeout(saveDrafts, 400);
   const t = form(d.key), st = $('eStat'); if (st) st.textContent = statText(t, stats(t, d.answers));
 }
@@ -6262,6 +6657,8 @@ function wireEditor(d, t, pages) {
       <div class="actions col"><button class="btn pri" data-o="k">Keep it for later</button><button class="btn bad" data-o="d">Cancel the checklist</button><button class="btn" data-o="x">Stay here</button></div>`,
     b => { if (b.dataset.o === 'k') { leave(); toast('Saved on the phone. Find it under Continue a checklist.'); } else if (b.dataset.o === 'd') drop(); }); });
   on('eNext', () => move(1));
+  on('eStat', () => mapDialog(d, t)); on('eMap', () => mapDialog(d, t));
+  on('goSend', () => { saveDrafts(); S.sendBack = 'edit'; S.sendEdit = { sid: d.sid, page: e.page, dev: e.dev, back: e.back }; S.edit = null; go('send'); });
   on('eBack', () => move(-1));
   on('eDone', () => sendChecklist(d, t, 'done'));
   on('eLater', () => sendChecklist(d, t, 'progress'));
@@ -6275,7 +6672,15 @@ function wireEditor(d, t, pages) {
   // a page of items
   on('pageY', () => { const s = t.groups[pg.gi].sections[pg.si]; for (const it of s.items.slice(pg.from, pg.to)) { const x = (a.items[it.k] = a.items[it.k] || {}); if (!x.v) { x.v = 'Y'; mark(x); } } touch(d); redraw(); });
   // the devices
-  on('addRow', () => { a.rows.push({ f: {}, c: {} }); e.dev = a.rows.length - 1; touch(d); window.scrollTo(0, 0); drawEditor(); setTimeout(() => { const f = document.querySelector('[data-f]'); if (f) f.focus(); }, 30); });
+  const addDev = tag => { const f = {}; if (tag && t.fields[0]) f[t.fields[0].k] = tag; a.rows.push({ f, c: {} }); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor();
+    setTimeout(() => { const f2 = [...document.querySelectorAll('[data-f]')].find(x => !x.value) || document.querySelector('[data-f]'); if (f2) f2.focus(); }, 30); };
+  on('addRow', () => addDev('')); on('addRow2', () => addDev(''));
+  const dq = $('devQ');
+  if (dq) {
+    dq.oninput = () => { e.devQ = dq.value; const box = $('devRows'); if (box) box.innerHTML = devRowsHtml(t, a); };
+    dq.onkeydown = ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); const q = dq.value.trim(); if (!q) return;
+      const b = document.querySelectorAll('#devRows [data-row]'); if ($('addQ')) return addDev(q); if (b.length === 1) b[0].click(); };
+  }
   on('dList', () => { saveDrafts(); e.dev = -1; window.scrollTo(0, 0); drawEditor(); });
   on('dDone', () => { saveDrafts(); e.dev = -1; window.scrollTo(0, 0); drawEditor(); toast('Device saved'); });
   on('devY', () => { const r = a.rows[e.dev]; for (const c of t.checks) if (!r.c[c.k]) r.c[c.k] = 'Y'; mark(r); touch(d); redraw(); });
@@ -6291,14 +6696,31 @@ function wireEditor(d, t, pages) {
     const el = ev.target;
     if (el.dataset.plate != null) { a.plates[el.dataset.plate] = el.value; return touch(d); }
     if (el.dataset.fact) { (a.facts = a.facts || {})[el.dataset.fact] = el.value; return touch(d); }
-    if (el.hasAttribute('data-r')) { const k = el.closest('[data-it]').dataset.it; mark(a.items[k] = a.items[k] || {}).r = el.value; return touch(d); }
-    if (e.dev >= 0 && a.rows[e.dev]) { const r = a.rows[e.dev]; if (el.dataset.f) r.f[el.dataset.f] = el.value; else if (el.hasAttribute('data-rr')) r.r = el.value; mark(r); touch(d); }
+    if (el.hasAttribute('data-r')) {
+      const k = el.closest('[data-it]').dataset.it, u = el.dataset.unit, v = el.value.trim();
+      mark(a.items[k] = a.items[k] || {}).r = u && /^[\d.,\s\/+-]+$/.test(v) ? v + ' ' + u : el.value;
+      if (!a.items[k].r && !a.items[k].v && !(a.items[k].ph || []).length) delete a.items[k];
+      return touch(d);
+    }
+    if (e.dev >= 0 && a.rows[e.dev]) {
+      const r = a.rows[e.dev]; if (el.dataset.f) r.f[el.dataset.f] = el.value;
+      else if (el.hasAttribute('data-rr')) {
+        const u = el.dataset.unit, v = el.value.trim();
+        r.r = u && /^[\d.,\s\/+-]+$/.test(v) ? v + ' ' + u : el.value;
+        // the reading on its row and the remarks box are the same remark: the other one shows it too
+        document.querySelectorAll('[data-rr]').forEach(o => { if (o !== el) o.value = o.dataset.unit ? r.r.replace(unitRe(o.dataset.unit), '') : r.r; });
+      }
+      mark(r); touch(d);
+    }
   };
   body.onclick = ev => {
     const el = ev.target;
+    const tn = el.closest('[data-ten]');
+    if (tn) { d.tenure = d.tenure === tn.dataset.ten ? '' : tn.dataset.ten; const sl = $('eTen'); if (sl) sl.value = d.tenure; touch(d); return redraw(); }
     const fv = el.closest('[data-fv]');
     if (fv) { const k = fv.closest('[data-fact-seg]').dataset.factSeg; a.facts = a.facts || {}; a.facts[k] = a.facts[k] === fv.dataset.fv ? '' : fv.dataset.fv; touch(d); return redraw(); }
-    const row = el.closest('[data-row]'); if (row) { e.dev = +row.dataset.row; window.scrollTo(0, 0); return drawEditor(); }
+    if (el.closest('#addQ')) { const q = String(e.devQ || '').trim(); const f = {}; if (q && t.fields[0]) f[t.fields[0].k] = q; a.rows.push({ f, c: {} }); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor(); return; }
+    const row = el.closest('[data-row]'); if (row) { e.dev = +row.dataset.row; e.devQ = ''; window.scrollTo(0, 0); return drawEditor(); }
     const cam = el.closest('[data-cam],[data-camrow]');
     if (cam) { const it = cam.closest('[data-it]'); e.camFor = it ? { k: it.dataset.it } : { row: e.dev }; const ci = $('ckCam'); ci.value = ''; ci.click(); return; }
     const pic = el.closest('[data-ph]'); if (pic) return picDialog(d, pic.dataset.ph, redraw);
@@ -6342,7 +6764,7 @@ async function addCkPhoto(d, files, after) {
   const f = files && files[0], to = S.edit && S.edit.camFor; if (!f || !to) return;
   let data; try { data = await shrink(f); } catch (err) { return toast('Could not read the photo', true); }
   const a = d.answers, x = to.k ? (a.items[to.k] = a.items[to.k] || {}) : a.rows[to.row]; if (!x) return;
-  const rec = { id: uid('p'), kind: 'photo', state: 'draft', sid: d.sid, data, note: '', by: S.name, at: nowIso(), pn: d.pn, visit: d.visit, savedAt: nowIso() };
+  const rec = { id: uid('p'), kind: 'photo', state: 'draft', sid: d.sid, data, note: '', by: S.name, at: nowIso(), pn: d.pn, cid: d.cid, visit: d.visit, savedAt: nowIso() };
   try { await Box.put(rec); } catch (err) { return toast('Not saved: ' + err.message, true); }
   S.pics[rec.id] = rec;
   x.ph = (x.ph || []).concat(rec.id).slice(-20); mark(x); touch(d); saveDrafts(); after();
@@ -6412,15 +6834,14 @@ async function sendChecklist(d, t, st) {
       if (p.sid !== d.sid || p.state !== 'draft') continue;
       const u = used.get(p.id);
       if (!u) { await Box.del(p.id); delete S.pics[p.id]; continue; }
-      await boxPhoto({ pn: d.pn, visit: d.visit, note: picNote(t, sheet, u, p), by: p.by || S.name, at: p.at, id: p.id, data: p.data, ck: d.sid, key: t.key, item: u.item, row: u.row });
+      await boxPhoto({ pn: d.pn, cid: d.cid, visit: d.visit, note: picNote(t, sheet, u, p), by: p.by || S.name, at: p.at, id: p.id, data: p.data, ck: d.sid, key: t.key, item: u.item, row: u.row });
     }
-    await boxChecklist({ pn: d.pn, visit: d.visit, by: S.name, at: nowIso(), id: uid(d.sid + '-'), sheet, state: st });
-    d.st = st === 'progress' ? 'progress' : 'done'; d.sentAt = nowIso(); d.updAt = d.sentAt; saveDrafts();
+    await boxChecklist({ pn: d.pn, cid: d.cid, visit: d.visit, by: S.name, at: nowIso(), id: uid(d.sid + '-'), sheet, state: st });
+    d.st = st === 'progress' ? 'progress' : 'done'; d.sentAt = nowIso(); d.updAt = d.sentAt; d.sentSig = sigOf(d); saveDrafts();
     await reloadBox();
     const back = S.edit.back; S.edit = null;
-    S.flash = st === 'progress' ? `${t.name} is saved as in progress. It goes in the next WhatsApp file. To continue another day: Continue a checklist.`
-      : `${t.name} is finished ✓ It goes in the next WhatsApp file.`;
-    if (S.contract && S.visit && pnKey(S.contract.pn) === pnKey(d.pn) && S.visit.no === d.visit) go('what');
+    S.flash = st === 'progress' ? `${t.name} is saved as in progress. To continue it: Open checklists.` : `${t.name} is finished ✓`;
+    if (S.contract && S.visit && onSite(d, S.contract) && S.visit.no === d.visit) go('what');
     else { toast(S.flash); S.flash = null; go(back === 'forms' ? 'home' : back); }
   } catch (e) {
     document.querySelectorAll('#eDone,#eLater').forEach(b => { b.disabled = false; });
@@ -6482,14 +6903,14 @@ function zipName(rd, when) {
   const vNo = v => { const t = safe(v, 10); return /^\d+$/.test(t) ? 'V' + t.padStart(2, '0') : 'V' + t; };
   const p2 = n => (n < 10 ? '0' : '') + n;
   const at = `${when.getFullYear()}-${p2(when.getMonth() + 1)}-${p2(when.getDate())} ${p2(when.getHours())}${p2(when.getMinutes())}`;
-  const sites = [...new Set(rd.map(x => pnKey(x.pn)))];
+  const sites = [...new Set(rd.map(siteKey))];
   let mid;
   if (sites.length === 1) {
-    const x0 = rd[0], c = contracts().find(c => pnKey(c.pn) === sites[0]);
+    const x0 = rd[0], c = siteOf(x0), pk = pnKey(x0.pn);
     const site = safe((c && c.name) || x0.cname || '', 40);
     const vs = [...new Set(rd.map(x => String(x.visit || '').trim()).filter(Boolean))].sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0) || a.localeCompare(b));
     const vt = vs.length ? vs.slice(0, 3).map(vNo).join(', ') + (vs.length > 3 ? ` +${vs.length - 3}` : '') : '';
-    mid = [site, sites[0] ? 'P' + safe(sites[0], 20) : '', vt].filter(Boolean).join(' - ') || (safe(S.name, 30) || 'phone');
+    mid = [site, pk ? 'P' + safe(pk, 20) : '', vt].filter(Boolean).join(' - ') || (safe(S.name, 30) || 'phone');
   } else mid = `${sites.length} sites - ` + (safe(S.name, 30) || 'phone');
   return `SiteHub phone - ${mid} - ${at}.zip`.replace(/\s+/g, ' ');
 }
