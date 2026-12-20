@@ -173,6 +173,10 @@ dialog h3{margin:0 0 8px;font-size:17px}
 .q1 .qt{display:flex;gap:10px;font-size:16px;line-height:1.45}
 .q1 .qt small{display:block;color:var(--muted);font-size:12.5px}
 .q1 .nn{color:var(--acc);font-weight:700;min-width:28px}
+.q1.od{border-left:4px solid var(--amber)}
+.odn{margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:var(--amber-soft);color:var(--ink);font-size:14px}
+.odn small{display:block;color:var(--muted);font-size:12px}
+.odc{color:var(--amber);font-weight:600}
 .q1 .seg{display:flex;margin-top:12px}
 .q1 .seg button{flex:1;min-height:52px;font-size:17px}
 .q1 .rmk{width:100%;margin-top:10px;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:10px 12px;font-size:16px}
@@ -215,7 +219,7 @@ dialog h3{margin:0 0 8px;font-size:17px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.40.0';
+const VERSION = '0.41.0';
 const K = 'sh41.';
 const FORMS = {
  "version": 1,
@@ -5929,6 +5933,7 @@ function checksHtml() {
     <div class="list" id="formList" style="max-height:none">${forms().map(t => {
       const here = ck.filter(x => x.k === t.key), mine = dr.filter(d => d.key === t.key);
       const tags = here.map(x => x.st === 'progress' ? `<span class="tag wait">In progress${x.l ? ' · ' + esc(x.l) : ''}${x.s ? ' · ' + esc(x.s) : ''}</span>` : `<span class="tag ok">In Site Hub${x.l ? ' · ' + esc(x.l) : ''}</span>`)
+        .concat((() => { const n = ((S.visit && S.visit.od) || []).filter(o => o.k === t.key).length; return n ? [`<span class="tag bad">${n} open from before</span>`] : []; })())
         .concat(mine.map(d => d.sentAt && d.updAt <= d.sentAt ? `<span class="tag go">${d.st === 'progress' ? 'Sent, in progress' : 'Sent'}${d.label ? ' · ' + esc(d.label) : ''}</span>` : `<span class="tag wait">Not sent${d.label ? ' · ' + esc(d.label) : ''}</span>`));
       return `<button class="form" data-key="${esc(t.key)}"><span class="no n">${esc(t.no)}</span><span class="sp"><b>${esc(t.name)}</b>${tags.length ? `<span class="tags">${tags.join('')}</span>` : ''}</span></button>`;
     }).join('')}</div>`;
@@ -6051,6 +6056,7 @@ function stats(t, a) {
 
 function drawEditor() {
   const e = S.edit, d = S.drafts[e.sid], t = form(d.key), a = d.answers;
+  e.od = odOf(d.pn, d.visit, d.key, d.label);
   const pages = pagesOf(t); if (e.page >= pages.length) e.page = pages.length - 1;
   const pg = pages[e.page], last = e.page === pages.length - 1;
   const inDevice = pg.k === 'devices' && e.dev >= 0 && a.rows[e.dev];
@@ -6079,6 +6085,16 @@ const statText = (t, s) => t.kind === 'devices'
 
 // v0.38: the form's reference no. (the admin's, else the form's own Doc.No)
 const refOf = t => { const r = S.list && S.list.refs; return r && typeof r[t.key] === 'string' ? r[t.key] : (t.ref || ''); };
+// v0.41: the defects the visits before this one left open (from the office's list / the site link)
+const devKey = r => { const f = (r && r.f) || {}; for (const k of ['tag', 'loc', 'addr', 'zone', 'desc']) { const v = String(f[k] || '').trim(); if (v) return v.toLowerCase(); } return ''; };
+function visitOf(pn, no) { const c = contracts().find(x => pnKey(x.pn) === pnKey(pn)); return c && (c.visits || []).find(v => v.no === no); }
+/** The open defects of a form (and its name) on a visit. */
+function odOf(pn, no, key, label) {
+  const v = visitOf(pn, no);
+  return ((v && v.od) || []).filter(o => o.k === key && (o.l || '').toLowerCase() === (label || '').toLowerCase());
+}
+const odNote = o => `<div class="odn">Open since visit #${esc(o.s)}${o.r ? ': ' + esc(o.r) : ''}<small>Y = fixed now · N = still there</small></div>`;
+
 function startHtml(t, d) {
   const visit = contracts().find(c => pnKey(c.pn) === pnKey(d.pn)) || (S.contract && pnKey(S.contract.pn) === pnKey(d.pn) ? S.contract : {});
   const v = (visit.visits || []).find(x => x.no === d.visit) || {};
@@ -6086,6 +6102,7 @@ function startHtml(t, d) {
   const fromOthers = Object.values(d.answers.items).some(x => x.b && x.b !== S.name) || d.answers.rows.some(r => r.b && r.b !== S.name);
   return `${d.st === 'progress' ? `<div class="note">This checklist is in progress${d.sentAt ? ', last sent ' + esc(day(d.sentAt)) : ''}.${fromOthers ? ' What others did before is filled.' : ''} Fill what you do today, then send it.</div>`
       : d.sentAt ? `<div class="note">You sent it on ${esc(day(d.sentAt))}. If you change it and send it again, the office gets the new one.</div>` : ''}
+    ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Y = fixed now, N = still there).</div>` : ''}
     ${twin && twin.st !== 'progress' && !d.sentAt ? `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. If this one is for another place, give it a name below (for example Tower B).</div>` : ''}
     <div class="card">
       ${refOf(t) ? `<p class="muted small docno" style="margin:0 0 8px">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}
@@ -6106,8 +6123,9 @@ function itemsPageHtml(t, a, pg) {
 function itemHtml(it, x) {
   const meta = [it.a, it.f].filter(Boolean).join(' · ');
   const open = x.v === 'N' || x.r || S.edit.notes[it.k];
-  return `<div class="q1 ${x.v === 'N' ? 'no' : ''}" data-it="${esc(it.k)}"><div class="qt"><span class="nn n">${esc(it.no)}</span><span>${esc(it.t)}${meta || it.r ? `<small>${esc([meta, it.r].filter(Boolean).join(' · '))}</small>` : ''}</span></div>
-    ${segHtml(x.v, 'data-iv')}
+  const od = (S.edit.od || []).find(o => o.i === it.k);
+  return `<div class="q1 ${x.v === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-it="${esc(it.k)}"><div class="qt"><span class="nn n">${esc(it.no)}</span><span>${esc(it.t)}${meta || it.r ? `<small>${esc([meta, it.r].filter(Boolean).join(' · '))}</small>` : ''}</span></div>
+    ${od ? odNote(od) : ''}${segHtml(x.v, 'data-iv')}
     ${open ? `<input class="rmk" data-r placeholder="${x.v === 'N' ? 'What is wrong? (remark)' : 'Remark'}" value="${esc(x.r || '')}" maxlength="1000">` : ''}
     <div class="pa">${(x.ph || []).map(picHtml).join('')}<button class="btn sm cam" data-cam aria-label="Take a photo">${SVG.cam}${(x.ph || []).length ? '' : 'Photo'}</button>${open ? '' : `<button class="link small" data-pen>+ Remark</button>`}</div></div>`;
 }
@@ -6154,14 +6172,15 @@ function devicesListHtml(t, a) {
   return `<p class="muted" style="margin:0 4px 10px">${a.rows.length ? `Tap a ${noChecks ? 'line' : 'device'} to fill it. Add more with the button below.` : `Add the first ${noChecks ? 'line' : 'device'}.`}</p>
     ${a.rows.map((r, i) => { const s = rowDone(t, r); const full = noChecks ? Object.keys(r.f || {}).length > 0 : s.done === t.checks.length;
       return `<button class="ct dv" data-row="${i}"><span class="pn n">${i + 1}</span><span class="sp"><b>${esc(rowName(t, r, i))}</b>
-        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; }).join('')}
+        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}${(() => { const k = devKey(r), n = k ? (S.edit.od || []).filter(o => o.d === k).length : 0; return n ? ` · <span class="odc">${n} open from before</span>` : ''; })()}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; }).join('')}
     <div class="actions"><button class="btn pri big" id="addRow">+ Add ${noChecks ? 'a line' : 'a device'}</button></div>`;
 }
 
 function deviceHtml(t, r, i) {
   return `<div class="card"><div class="fl">${t.fields.map(f => `<label class="field"><span>${esc(f.l)}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></div>
     ${t.checks.length ? `<div class="ally"><span class="muted small">${t.checks.length} checks</span><button class="btn sm" id="devY">All Y</button></div>
-    ${t.checks.map((c, ci) => `<div class="q1 ${(r.c || {})[c.k] === 'N' ? 'no' : ''}" data-c="${esc(c.k)}"><div class="qt"><span class="nn n">${ci + 1}</span><span>${esc(c.t)}${c.g ? `<small>${esc(c.g)}</small>` : ''}</span></div>${segHtml((r.c || {})[c.k], 'data-cv')}</div>`).join('')}` : ''}
+    ${t.checks.map((c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
+      return `<div class="q1 ${(r.c || {})[c.k] === 'N' ? 'no' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><div class="qt"><span class="nn n">${ci + 1}</span><span>${esc(c.t)}${c.g ? `<small>${esc(c.g)}</small>` : ''}</span></div>${od ? odNote(od) : ''}${segHtml((r.c || {})[c.k], 'data-cv')}</div>`; }).join('')}` : ''}
     <div class="card"><label class="field"><span>REMARKS (if any)</span><input data-rr value="${esc(r.r || '')}" maxlength="1000"></label>
       <div class="pa">${(r.ph || []).map(picHtml).join('')}<button class="btn sm cam" data-camrow>${SVG.cam}Photo of this ${t.checks.length ? 'device' : 'line'}</button></div>
       <div class="actions"><button class="btn sm" id="dCopy">Copy to a new device</button><button class="btn sm bad" id="dDel">Delete this device</button></div></div>`;
@@ -6270,6 +6289,8 @@ function wireEditor(d, t, pages) {
     if (it) {
       const k = it.dataset.it, x = (a.items[k] = a.items[k] || {});
       x.v = x.v === val ? '' : val; mark(x);
+      const od = (e.od || []).find(o => o.i === k);
+      if (x.v === 'N' && od && od.r && !x.r) x.r = od.r;          // v0.41: still there: the remark of before (it can be changed)
       if (!x.v && !x.r && !(x.ph || []).length) delete a.items[k];
       touch(d); redraw();
       if (x.v === 'N') { const inp = document.querySelector(`[data-it="${k}"] [data-r]`); if (inp) inp.focus(); }
@@ -6279,6 +6300,8 @@ function wireEditor(d, t, pages) {
     if (ck && e.dev >= 0) {
       const r = a.rows[e.dev], k = ck.dataset.c;
       r.c[k] = r.c[k] === val ? '' : val; if (!r.c[k]) delete r.c[k]; mark(r);
+      const od = (e.od || []).find(o => o.d && o.d === devKey(r) && o.c === k);
+      if (r.c[k] === 'N' && od && od.r && !r.r) { r.r = od.r; const rr = document.querySelector('[data-rr]'); if (rr) rr.value = r.r; }
       ck.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.v === r.c[k]));
       ck.classList.toggle('no', r.c[k] === 'N');
       touch(d);
