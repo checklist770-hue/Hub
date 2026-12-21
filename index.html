@@ -423,7 +423,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.14';
+const VERSION = '0.41.16';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5676,7 +5676,7 @@ async function boxChecklist(x) {
   const sh = x.sheet;
   for (const o of await Box.all()) if (o.kind === 'checklist' && o.sid === sh.sid && o.state === 'ready') await Box.del(o.id);
   const body = { id: x.id, sid: sh.sid, pn: x.pn, cid: x.cid, visit: x.visit, key: sh.key, label: sh.label || null, tenure: sh.tenure || null,
-    header: sh.header, answers: sh.answers, remarks: sh.remarks || null, by: x.by, at: x.at, state: x.state || 'done' };
+    header: sh.header, answers: sh.answers, remarks: sh.remarks || null, by: x.by, at: x.at, state: x.state || 'done', base: x.base != null ? x.base : undefined };
   const name = stamp(new Date()) + ' P' + pnPart(x.pn) + ' V' + part(x.visit, 10) + ' ' + part(sh.key, 40) + ' ' + x.id.slice(-6) + '.checklist.json';
   await Box.put({ id: x.id, kind: 'checklist', name, body: JSON.stringify(body), sid: sh.sid, key: sh.key, note: sh.title, pn: x.pn, cid: x.cid, visit: x.visit, by: x.by, savedAt: nowIso(), state: 'ready' });
 }
@@ -5834,15 +5834,17 @@ async function siteData(p) {
 }
 /** The link of a visit: the names of its technicians (each picks his own when he opens it), the contract with that visit only,
  *  the team code and the forms' references. One link for the whole team of the visit (their WhatsApp group). */
-async function siteLink(techs, c, v) {
+async function siteLink(techs, c, v, empty) {
   const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
   const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
   const base = location.href.split('#')[0];
-  let data = await siteData(p), cut = '';
-  if (base.length + data.length > LINK_MAX) { (one.visits[0].ck || []).forEach(x => { delete x.a; delete x.h; }); data = await siteData(p); cut = 'answers'; }
-  if (base.length + data.length > LINK_MAX) { delete one.pre; data = await siteData(p); cut = 'devices'; }
-  if (base.length + data.length > LINK_MAX) return { link: '', cut: 'all' };
-  return { link: base + '#a=' + data, cut };
+  // v0.41.15: nothing is cut on its own (a device without its make or name would go into the report like that):
+  // too big = the office is asked; "empty" = no devices of last time and no answers of this visit, all whole or nothing.
+  // The open defects and which checklists Site Hub already has stay (small).
+  if (empty) { delete one.pre; (one.visits[0].ck || []).forEach(x => { delete x.a; delete x.h; }); }
+  const data = await siteData(p), size = base.length + data.length + 4;
+  if (size > LINK_MAX) return { link: '', size, cut: empty ? 'all' : 'big' };
+  return { link: base + '#a=' + data, size, cut: empty ? 'empty' : '' };
 }
 async function readSite(text) {
   const m = /#a=([01])\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
@@ -5914,7 +5916,21 @@ async function sendSite() {
   if (!ts.length) return toast('Pick the technicians of this visit', true);
   if (!c || !v) return toast('Pick the site and the visit', true);
   const r = await siteLink(ts, c, v);
+  if (r.cut === 'big') {
+    const k = n => Math.round(n / 1000) + 'k';
+    return dialog(`<h3>This visit is too big for one link</h3><p class="muted small">It needs ${k(r.size)} letters; a WhatsApp message holds ${k(LINK_MAX)}. Nothing is cut out of it on its own.</p>
+      <button class="opt" data-o="e">Send it empty<small>His checklists start empty: no devices of last time, and not what was done on this visit. The open defects stay. Tell him what is left.</small></button>
+      <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, async b => {
+      if (b.dataset.o !== 'e') return;
+      const e = await siteLink(ts, c, v, true);
+      if (!e.link) return toast('This site is too big for a link, even empty.', true);
+      shareSite(ts, c, v, e);
+    });
+  }
   if (!r.link) return toast('This site is too big for a link.', true);
+  shareSite(ts, c, v, r);
+}
+async function shareSite(ts, c, v, r) {
   const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`;
   S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link };
   if (navigator.share) { try { await navigator.share({ text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
@@ -6073,7 +6089,7 @@ const SCREENS = {
     const l = a.last;
     return {
       title: 'Send a visit to its team', sub: 'They see only this site', back: 'home',
-      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'answers' ? '<p class="small muted">The checklists in progress were too big for the link: he starts them empty, and Site Hub joins both.</p>' : l.cut === 'devices' ? '<p class="small muted">The site was too big for the link: his checklists start empty.</p>' : ''}
+      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'empty' ? '<p class="small warn">Sent empty (the visit was too big for one link): his checklists start empty. <b>Tell him what is left</b>, so nothing is checked twice.</p>' : ''}
           <div class="actions"><button class="btn sm" id="aCopy">Copy the link</button></div></div>` : ''}
         <div class="card"><b>1. Technicians of this visit</b> <span class="muted small">(one or more)</span>
           <div class="techs" id="aTechs">${S.techs.map(t => `<span class="tech ${a.techs.includes(t) ? 'on' : ''}"><button class="btn sm ${a.techs.includes(t) ? 'pri' : ''}" data-tech="${esc(t)}">${esc(t)}</button><button class="btn sm ghost" data-techx="${esc(t)}" aria-label="Remove ${esc(t)}">${SVG.x}</button></span>`).join('') || '<p class="muted small">No names yet: add your technicians once, they are kept on this phone.</p>'}</div>
@@ -6219,16 +6235,18 @@ function openForm(key) {
   const used = new Set(mine.map(d => (d.label || '').toLowerCase()));
   // v0.41.14: a device form (extinguishers, hose reels ...) is ONE sheet a visit: the place of each device is its Location,
   // on the device's own page, so no "which building" question before it. Old named sheets still open (Continue only).
-  const prog = ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.st === 'progress' && x.a);
+  // v0.41.15: what Site Hub has of this form on this visit with its answers, in progress OR finished (another technician
+  // sent the visit again): it opens with what was done, so nobody checks a device twice
+  const offs = ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.a);
   if (t.kind === 'devices') {
     if (mine.length === 1) return openDraft(mine[0].sid, 'forms');
-    if (!mine.length && prog.length === 1) return newDraft(t, prog[0].l || '', prog[0]);
-    if (!mine.length && !prog.length) return newDraft(t, '', null, true);
+    if (!mine.length && offs.length === 1) return newDraft(t, offs[0].l || '', offs[0]);
+    if (!mine.length && !offs.length) return newDraft(t, '', null, true);
   }
-  // started on another day (maybe by another technician): the office's answers so far
-  for (const x of ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.st === 'progress' && x.a)) {
+  // started on another day, or finished by another technician: the office's answers so far
+  for (const x of offs) {
     const l = (x.l || '').toLowerCase(); if (used.has(l)) continue; used.add(l);
-    opts.unshift({ t: 'Continue' + (x.l ? ' · ' + x.l : ''), s: 'In progress: what was done before is filled', go: () => newDraft(t, x.l || '', x) });
+    opts.unshift({ t: 'Continue' + (x.l ? ' · ' + x.l : ''), s: x.st === 'progress' ? 'In progress: what was done before is filled' : 'Finished in Site Hub' + (x.s ? ' (' + x.s + ')' : '') + ': what was done is filled, do what is left', go: () => newDraft(t, x.l || '', x) });
   }
   if (t.kind !== 'devices') for (const p of pre) if (!used.has((p.l || '').toLowerCase())) opts.push({ t: 'New' + (p.l ? ' · ' + p.l : ''), s: 'Starts from last time on this contract', go: () => newDraft(t, p.l || '') });
   if (t.kind !== 'devices' && (!pre.length || mine.length || used.size)) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (you give it a name)' : 'Empty', go: () => newDraft(t, '') });
@@ -6260,7 +6278,8 @@ function officeAnswers(a) {
 }
 function officeCk(d) {
   const c = siteOf(d), v = c && c.visits.find(x => x.no === d.visit);
-  return v && (v.ck || []).find(x => x.k === d.key && (x.l || '').toLowerCase() === (d.label || '').trim().toLowerCase() && x.st === 'progress' && x.a);
+  const xs = ((v && v.ck) || []).filter(x => x.k === d.key && x.a);
+  return (d.ckid != null && xs.find(x => x.id === d.ckid)) || xs.find(x => (x.l || '').toLowerCase() === (d.label || '').trim().toLowerCase());
 }
 /** A checklist on this phone, opened again after a newer list came: what others did meanwhile fills its blanks. */
 function fillFromOffice(d) {
@@ -6279,7 +6298,8 @@ function fillFromOffice(d) {
     for (const [ck, cv] of Object.entries(r.c)) if (!m.c[ck]) { m.c[ck] = cv; n++; }
   }
   for (const [k, v] of Object.entries(x.h || {})) if (!d.header[k]) d.header[k] = v;
-  d.office = S.list.madeAt; d.st = d.st || 'progress'; saveDrafts();
+  if (x.id != null) d.ckid = x.id;                    // v0.41.15: sent back, Site Hub adds it to that checklist
+  d.office = S.list.madeAt; d.st = d.st || (x.st === 'progress' ? 'progress' : ''); saveDrafts();
   return n;
 }
 
@@ -6309,7 +6329,7 @@ function newDraft(t, label, ck, all) {
   if (t.kind === 'devices') answers.rows = ((pre && pre.a && pre.a.rows) || []).filter(r => r.f && Object.keys(r.f).length).map(r => ({ f: Object.assign({}, r.f), c: {} }));
   if (ck) answers = officeAnswers(ck.a);
   const d = { sid: uid('s'), pn: c.pn, cid: cidOf(c), visit: v.no, cname: c.name, key: t.key, label, tenure: defTenure(t, c.pv, v.date), header, answers, remarks: '',
-    updAt: nowIso(), sentAt: '', fromPre: !!pre || !!ck, st: ck ? 'progress' : '', office: ck && S.list ? S.list.madeAt : '' };
+    updAt: nowIso(), sentAt: '', fromPre: !!pre || !!ck, st: ck && ck.st === 'progress' ? 'progress' : '', office: ck && S.list ? S.list.madeAt : '', ckid: ck && ck.id != null ? ck.id : undefined };
   S.drafts[d.sid] = d; saveDrafts();
   openDraft(d.sid, 'forms');
 }
@@ -6454,13 +6474,16 @@ const odNote = o => `<div class="odn">Open since visit #${esc(o.s)}${o.r ? ': ' 
 function startHtml(t, d) {
   const visit = siteOf(d) || (onSite(d, S.contract) ? S.contract : {});
   const v = (visit.visits || []).find(x => x.no === d.visit) || {};
-  const twin = (v.ck || []).find(x => x.k === d.key && (x.l || '').toLowerCase() === (d.label || '').toLowerCase());
+  const cks = (v.ck || []).filter(x => x.k === d.key);
+  const twin = (d.ckid != null && cks.find(x => x.id === d.ckid)) || cks.find(x => (x.l || '').toLowerCase() === (d.label || '').toLowerCase()) || (t.kind === 'devices' && !d.label ? cks[0] : null);
   const fromOthers = Object.values(d.answers.items).some(x => x.b && x.b !== S.name) || d.answers.rows.some(r => r.b && r.b !== S.name);
   const sh = shareOf(d), where = sh.k === 'ready' ? ' It waits in the next WhatsApp file: press Send at the top.' : sh.k === 'sent' ? ` Last sent ${esc(day(sh.at))}.` : sh.k === 'office' ? ' The office has it.' : '';
   return `${d.st === 'progress' ? `<div class="note">This checklist is in progress.${where}${fromOthers ? ' What others did before is filled.' : ''} Fill what you do today, then press Not yet or Finished.</div>`
       : d.sentAt ? `<div class="note">You finished it on ${esc(day(d.sentAt))}.${where} If you change it, press Finished again: the office gets the new one.</div>` : ''}
     ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Pass = fixed now, Fail = still there).</div>` : ''}
-    ${twin && twin.st !== 'progress' && !d.sentAt ? `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is for another place, give it a name below (for example Tower B).'}</div>` : ''}
+    ${twin && !d.sentAt && (twin.st !== 'progress' || !twin.a) ? (twin.a && d.ckid === twin.id ? `<div class="note">Site Hub has this checklist finished${twin.s ? ' (' + esc(twin.s) + ')' : ''}. What was done is filled${t.kind === 'devices' ? ' and those devices are under Done' : ''}: <b>do only what is left</b>. When you send it, Site Hub adds yours to it.</div>`
+      : !twin.a ? `<div class="warn">Site Hub has this checklist ${twin.st === 'progress' ? 'in progress' : 'finished'}${twin.s ? ' (' + esc(twin.s) + ')' : ''}, but your link came without it (the visit was too big), so it is not filled here. <b>Ask the office what is left before you start</b>, so nothing is checked twice.</div>`
+      : `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is for another place, give it a name below (for example Tower B).'}</div>`) : ''}
     <div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>Planned Preventive Maintenance</p>
       ${refOf(t) ? `<p class="muted small docno">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}</div></div>
     <div class="info">
@@ -6569,7 +6592,7 @@ function devRowsHtml(t, a) {
   const hit = r => { const all = Object.values(r.f || {}).join(' '); return all.toLowerCase().includes(ql) || (qn && normK(all).includes(qn)); };
   const row = i => { const r = a.rows[i]; const s = rowDone(t, r); const full = noChecks ? Object.keys(r.f || {}).length > 0 : s.done === t.checks.length;
       return `<button class="ct dv" data-row="${i}"><span class="pn n">${i + 1}</span><span class="sp"><b>${esc(rowName(t, r, i))}</b>
-        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}${(() => { const k = devKey(r), n = k ? (S.edit.od || []).filter(o => o.d === k).length : 0; return n ? ` · <span class="odc">${n} open from before</span>` : ''; })()}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; };
+        <span class="sub">${noChecks ? '' : `${s.done}/${t.checks.length} checked`}${s.n ? ` · <span style="color:var(--red)">${s.n} N</span>` : ''}${s.done && r.b && String(r.b).toLowerCase() !== String(S.name || '').toLowerCase() ? ' · by ' + esc(r.b) : ''}${(() => { const k = devKey(r), n = k ? (S.edit.od || []).filter(o => o.d === k).length : 0; return n ? ` · <span class="odc">${n} open from before</span>` : ''; })()}</span></span>${full ? '<span class="tag ok">Done</span>' : '<span class="tag wait">Open</span>'}</button>`; };
   const idx = a.rows.map((r, i) => i).filter(i => !q || hit(a.rows[i]));
   const same = q && tagK && a.rows.some(r => normK((r.f || {})[tagK]) === qn);
   const add = q && !same ? `<button class="btn pri big wide" id="addQ">+ Add ${noChecks ? 'a line' : 'a device'}: ${esc(q)}</button>` : '';
@@ -6836,7 +6859,7 @@ async function sendChecklist(d, t, st) {
       if (!u) { await Box.del(p.id); delete S.pics[p.id]; continue; }
       await boxPhoto({ pn: d.pn, cid: d.cid, visit: d.visit, note: picNote(t, sheet, u, p), by: p.by || S.name, at: p.at, id: p.id, data: p.data, ck: d.sid, key: t.key, item: u.item, row: u.row });
     }
-    await boxChecklist({ pn: d.pn, cid: d.cid, visit: d.visit, by: S.name, at: nowIso(), id: uid(d.sid + '-'), sheet, state: st });
+    await boxChecklist({ pn: d.pn, cid: d.cid, visit: d.visit, by: S.name, at: nowIso(), id: uid(d.sid + '-'), sheet, state: st, base: d.ckid });
     d.st = st === 'progress' ? 'progress' : 'done'; d.sentAt = nowIso(); d.updAt = d.sentAt; d.sentSig = sigOf(d); saveDrafts();
     await reloadBox();
     const back = S.edit.back; S.edit = null;
