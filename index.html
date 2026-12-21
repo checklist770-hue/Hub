@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.21';
+const VERSION = '0.41.22';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -6284,7 +6284,7 @@ function openForm(key) {
     opts.unshift({ t: 'Continue' + (x.l ? ' · ' + x.l : ''), s: x.st === 'progress' ? 'In progress: what was done before is filled' : 'Finished in Site Hub' + (x.s ? ' (' + x.s + ')' : '') + ': what was done is filled, do what is left', go: () => newDraft(t, x.l || '', x) });
   }
   if (t.kind !== 'devices') for (const p of pre) if (!used.has((p.l || '').toLowerCase())) opts.push({ t: 'New' + (p.l ? ' · ' + p.l : ''), s: 'Starts from last time on this contract', go: () => newDraft(t, p.l || '') });
-  if (t.kind !== 'devices' && (!pre.length || mine.length || used.size)) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (you give it a name)' : 'Empty', go: () => newDraft(t, '') });
+  if (t.kind !== 'devices' && (!pre.length || mine.length || used.size)) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (its own tag)' : 'Empty', go: () => newDraft(t, '') });
   if (opts.length === 1) return opts[0].go();
   dialog(`<h3>${esc(t.name)}</h3>${opts.map((o, i) => `<button class="opt" data-o="${i}">${esc(o.t)}<small>${esc(o.s)}</small></button>`).join('')}
     <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, b => { if (b.dataset.o !== 'x') opts[+b.dataset.o].go(); });
@@ -6576,7 +6576,7 @@ function startHtml(t, d) {
     ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Pass = fixed now, Fail = still there).</div>` : ''}
     ${twin && !d.sentAt && (twin.st !== 'progress' || !twin.a) ? (twin.a && d.ckid === twin.id ? `<div class="note">Site Hub has this checklist finished${twin.s ? ' (' + esc(twin.s) + ')' : ''}. What was done is filled${t.kind === 'devices' ? ' and those devices are under Done' : ''}: <b>do only what is left</b>. When you send it, Site Hub adds yours to it.</div>`
       : !twin.a ? `<div class="warn">Site Hub has this checklist ${twin.st === 'progress' ? 'in progress' : 'finished'}${twin.s ? ' (' + esc(twin.s) + ')' : ''}, but your link came without it (the visit was too big), so it is not filled here. <b>Ask the office what is left before you start</b>, so nothing is checked twice.</div>`
-      : `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is for another place, give it a name below (for example Tower B).'}</div>`) : ''}
+      : `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is another equipment, type its own tag below (EQUIPMENT TAG NO.): Site Hub keeps both.'}</div>`) : ''}
     <div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>Planned Preventive Maintenance</p>
       ${refOf(t) ? `<p class="muted small docno">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}</div></div>
     <div class="info">
@@ -6589,7 +6589,6 @@ function startHtml(t, d) {
     <select id="eTen" class="hide"><option value=""></option>${(t.tenures || []).map(x => `<option ${x === d.tenure ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
     <details class="acc" ${d.fromPre && (t.kind === 'devices' || normK(d.header.tag)) ? '' : 'open'}><summary><b>${t.kind === 'devices' ? 'Service details' : 'Asset details'}</b>${d.fromPre ? '<span class="tag go">filled from last time</span>' : ''}<i class="chv">${SVG.chev}</i></summary>
       <div class="arows">
-        ${t.kind === 'devices' && !d.label ? '' : `<label class="arow"><span>${SVG.pin}Name on this visit</span><input id="eLabel" class="ltr" maxlength="100" value="${esc(d.label)}" placeholder="only if more than one (Tower B)"></label>`}
         ${hdrFor(t).map(([k, l]) => `<label class="arow ${k === 'description' ? 'tall' : ''}"><span>${k === 'location' ? SVG.map : k === 'servicer' ? SVG.bld : SVG.list}${esc(niceName(l))}${k === 'tag' ? ' <b class="req">*</b>' : ''}</span>${k === 'description' ? `<textarea data-h="${k}" class="ltr" rows="2">${esc(d.header[k] || '')}</textarea>` : `<input data-h="${k}" class="ltr" value="${esc(d.header[k] || '')}">`}</label>`).join('')}
       </div></details>`;
 }
@@ -6790,7 +6789,6 @@ function wireEditor(d, t, pages) {
       <div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
     b => { if (b.dataset.o === 'y') drop(); }));
   const ten = $('eTen'); if (ten) ten.onchange = ev => { d.tenure = ev.target.value; touch(d); };
-  const lab = $('eLabel'); if (lab) lab.oninput = ev => { d.label = ev.target.value; touch(d); };
   document.querySelectorAll('[data-h]').forEach(el => el.oninput = () => { d.header[el.dataset.h] = el.value; touch(d); });
   // v0.41.21: the equipment's tag: another sheet of this form on the visit has it: refused there
   const htag = document.querySelector('[data-h="tag"]');
