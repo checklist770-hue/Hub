@@ -423,7 +423,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.19';
+const VERSION = '0.41.20';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -6784,6 +6784,22 @@ function wireEditor(d, t, pages) {
   on('dDel', () => { const i = e.dev; dialog(`<h3>Delete device ${i + 1}?</h3><p class="muted small">${esc(rowName(t, a.rows[i], i))}</p><div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
     b => { if (b.dataset.o === 'y') { a.rows.splice(i, 1); e.dev = -1; touch(d); drawEditor(); } }); });
   const body = $('eBody');
+  // v0.41.20: a tag already on another device is refused as soon as he leaves the box (Enter, a check, Done ...): the box
+  // goes back to what it had and he is told which device has it, there in front of the device, not at the end
+  const tagK = t.kind === 'devices' && t.checks.length && t.fields[0] && t.fields[0].k;
+  body.addEventListener('focusin', ev => { const el = ev.target; if (tagK && el.dataset && el.dataset.f === tagK) el.dataset.was = el.value; });
+  body.onchange = ev => {
+    const el = ev.target; if (!tagK || !el.dataset || el.dataset.f !== tagK || !(e.dev >= 0 && a.rows[e.dev])) return;
+    const v = normK(el.value), j = v ? a.rows.findIndex((r, k) => k !== e.dev && normK((r.f || {})[tagK]) === v) : -1;
+    if (j < 0) { el.dataset.was = el.value; return; }
+    const typed = el.value.trim(), was = el.dataset.was || '';
+    a.rows[e.dev].f[tagK] = was; el.value = was; touch(d);
+    if ($('dupw')) $('dupw').outerHTML = dupNote(t, a, e.dev);
+    dialog(`<h3>Tag ${esc(typed)} is already used</h3><p class="muted small">It is on device ${j + 1}: <b>${esc((a.rows[j].f || {})[tagK] || '')}</b>${(xs => xs.length ? ' · ' + esc(xs.join(' · ')) : '')(t.fields.slice(1, 4).map(f => String((a.rows[j].f || {})[f.k] || '').trim()).filter(Boolean))}.</p>
+      <p class="muted small">A tag is on one device only. Look at the tag in front of you again and type it.</p>
+      <div class="actions"><button class="btn pri" data-o="t">Type the tag</button><button class="btn" data-o="o">Open device ${j + 1}</button></div>`,
+      b => { if (b.dataset.o === 'o') { e.dev = j; window.scrollTo(0, 0); drawEditor(); } else { const x = body.querySelector('input[data-f="' + tagK + '"]'); if (x) x.focus(); } });
+  };
   body.oninput = ev => {
     const el = ev.target;
     if (el.dataset.plate != null) { a.plates[el.dataset.plate] = el.value; return touch(d); }
