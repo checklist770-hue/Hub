@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.22';
+const VERSION = '0.41.24';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5701,8 +5701,8 @@ async function reloadBox() {
   S.pics = {}; for (const x of S.box) if (x.kind === 'photo' && x.sid) S.pics[x.id] = x;
 }
 const ready = () => (S.box || []).filter(x => x.state === 'ready');
-/** v0.41.19: the file goes only when the visit is done: every checklist on this phone of a visit in the file is finished
- *  (not "Not yet", not changed after Finished, not left open). Asked by the office: no half visits. */
+/** The checklists of the visits in the file that are not finished on this phone. v0.41.19 held the file back for them;
+ *  v0.41.24: the finished ones go, these stay on the phone (another technician may finish the visit), told plainly. */
 const notDone = rd => {
   const vk = (pn, v) => pnKey(pn) + '|' + String(v || '').trim(), vs = new Set(rd.map(x => vk(x.pn, x.visit)));
   return Object.values(S.drafts || {}).filter(d => vs.has(vk(d.pn, d.visit)) && (d.st === 'progress' || !d.sentAt || d.updAt > d.sentAt));
@@ -6604,7 +6604,7 @@ const niceDate = x => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || ''); return
 
 function itemsPageHtml(t, a, pg) {
   const g = t.groups[pg.gi], s = g.sections[pg.si], its = s.items.slice(pg.from, pg.to);
-  return `<div class="sechead"><div class="sp">${g.title && s.title ? `<small>${esc(niceText(g.title))}</small>` : ''}<b>${esc(niceText(s.title || g.title || t.name))}</b><span class="muted small">Items ${pg.from + 1}–${pg.to} of ${s.items.length}</span></div><button class="btn sm" id="pageY">${SVG.ok}All Pass</button></div>
+  return `<div class="sechead"><div class="sp">${g.title && s.title ? `<small>${esc(niceText(g.title))}</small>` : ''}<b>${esc(niceText(s.title || g.title || t.name))}</b><span class="muted small">Items ${pg.from + 1}–${pg.to} of ${s.items.length}</span></div></div>
     ${s.note ? `<p class="muted small" style="margin:0 4px 8px">${esc(s.note)}</p>` : ''}
     <div class="qlist">${withActs(its, it => itemHtml(it, a.items[it.k] || {}), s.items)}</div>`;
 }
@@ -6707,7 +6707,7 @@ function deviceHtml(t, r, i) {
     <details class="acc" open><summary><b>Asset Details</b><i class="chv">${SVG.chev}</i></summary><div class="arows">
       ${t.fields.map((f, fi) => `<label class="arow"><span title="${esc(f.l)}">${[SVG.list, SVG.pin, SVG.bld][fi] || SVG.list}${esc(shortLabel(f.l))}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></details>
     ${tagKey(t) ? dupNote(t, S.drafts[S.edit.sid].answers, i) : ''}
-    ${t.checks.length ? `<div class="sechead"><div class="sp"><b>Inspection Checklist</b><span class="muted small">${t.checks.length} checks</span></div><button class="btn sm" id="devY">${SVG.ok}All Pass</button></div>
+    ${t.checks.length ? `<div class="sechead"><div class="sp"><b>Inspection Checklist</b><span class="muted small">${t.checks.length} checks</span></div></div>
     <div class="qlist">${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
       return `<div class="q1 cmp ${c0[c.k] === 'N' ? 'no' : ''} ${c === rdc ? 'rd' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><span class="nn n">${c.n || ci + 1}</span><div class="qx"><b>${esc(niceText(c.t))}</b>${c.g ? `<span class="tools"><small>${esc(c.g)}</small></span>` : ''}</div>${segHtml(c0[c.k], 'data-cv')}${od ? odNote(od) : ''}${c === rdc ? readingHtml(rdu, r, 'Reading', 'data-rr') : ''}</div>`; })}</div>` : ''}
     <div class="card"><h3 class="lbl ic">${SVG.cam}Photo Evidence</h3>
@@ -6743,7 +6743,7 @@ function reviewHtml(t, d) {
       ${partsHtml(sheet.answers.mats)}
       <div class="actions"><button class="btn" data-part>+ Add a material</button></div></div>
     <div class="card fin"><h2>Is the work on this checklist finished?</h2>
-      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>keep it: the visit is sent when all are finished</small></button>${nd ? `<button class="btn pri big" id="eDup">${SVG.edit}Fix the tags<small>${nd} on more than one device</small></button>` : emp.n ? `<button class="btn pri big" id="eEmpty">${SVG.edit}${emp.n} empty<small>go to the first one</small></button>` : `<button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button>`}</div>
+      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>keep it on this phone: the finished ones can go without it</small></button>${nd ? `<button class="btn pri big" id="eDup">${SVG.edit}Fix the tags<small>${nd} on more than one device</small></button>` : emp.n ? `<button class="btn pri big" id="eEmpty">${SVG.edit}${emp.n} empty<small>go to the first one</small></button>` : `<button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button>`}</div>
       <p class="muted small" style="margin-bottom:0">Nothing is sent now: it waits on this phone. When the visit is done, press <b>Send</b> at the top</p></div>
     <div class="actions" style="margin-top:20px"><button class="btn sm bad" id="eDel">Delete this checklist from the phone</button></div>`;
 }
@@ -6799,7 +6799,6 @@ function wireEditor(d, t, pages) {
         <div class="actions"><button class="btn pri" data-o="t">Type the tag</button></div>`, () => htag.focus()); }; }
   const rem = $('eRem'); if (rem) rem.oninput = ev => { d.remarks = ev.target.value; touch(d); };
   // a page of items
-  on('pageY', () => { const s = t.groups[pg.gi].sections[pg.si]; for (const it of s.items.slice(pg.from, pg.to)) { const x = (a.items[it.k] = a.items[it.k] || {}); if (!x.v) { x.v = 'Y'; mark(x); } } touch(d); redraw(); });
   // the devices
   const addDev = tag => { const f = {}; if (tag && t.fields[0]) f[t.fields[0].k] = tag; a.rows.push(newRow(f)); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor();
     setTimeout(() => { const f2 = [...document.querySelectorAll('[data-f]')].find(x => !x.value) || document.querySelector('[data-f]'); if (f2) f2.focus(); }, 30); };
@@ -6812,7 +6811,6 @@ function wireEditor(d, t, pages) {
   }
   on('dList', () => { saveDrafts(); e.dev = -1; window.scrollTo(0, 0); drawEditor(); });
   on('dDone', () => { saveDrafts(); e.dev = -1; window.scrollTo(0, 0); drawEditor(); toast('Device saved'); });
-  on('devY', () => { const r = a.rows[e.dev]; for (const c of t.checks) if (!r.c[c.k]) r.c[c.k] = 'Y'; mark(r); touch(d); redraw(); });
   on('dCopy', () => {
     const r = a.rows[e.dev], f = Object.assign({}, r.f);
     if (t.fields[0]) delete f[t.fields[0].k];          // the tag is the device's own
@@ -7034,11 +7032,6 @@ function mineHtml() {
       ${S.shared ? '' : `<ol class="steps"><li>Open WhatsApp → the office chat</li><li>📎 → Document</li><li>Pick the file ${esc(z.name)} and send it</li></ol>`}
       <div class="actions col"><button class="btn pri big" id="zipSent">Yes, it is sent ✓</button><button class="btn" id="zipAgain">Make the file again</button>
         ${navigator.share && !z.txt ? '<button class="btn" id="zipTxt">Send straight to WhatsApp</button>' : ''}</div>`
-    : open.length ? `<h2 style="justify-content:center">Finish the visit first</h2>
-      <p class="muted small">The file goes when every checklist of the visit is finished. ${open.length} ${open.length === 1 ? 'is' : 'are'} not finished yet:</p>
-      <div id="mineList3" style="text-align:start">${open.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
-        <span class="small muted">${d.st === 'progress' ? 'Not yet: not finished' : d.sentAt ? 'Changed after you finished it' : 'Not finished'}</span></div><button class="btn sm pri" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>
-      <p class="muted small">Open each one and press <b>Finished</b>. One started by mistake: open it, then ✕ → Cancel the checklist.</p>`
     : rd.length ? `<h2 style="justify-content:center">Ready for the office</h2><p><b class="n">${ph}</b> photos · <b class="n">${ck}</b> checklists</p>
       <div class="actions col"><button class="btn pri big" id="zipGo">${SVG.send}Make the WhatsApp file</button>
         ${navigator.share ? `<button class="btn big" id="zipTxt">${SVG.send}Send straight to WhatsApp</button>` : ''}</div>
@@ -7046,6 +7039,9 @@ function mineHtml() {
       ${navigator.share ? '<p class="muted small" id="txtNote">Send straight: the same file named .txt, so WhatsApp opens at once. Do not open or edit it: send it to the office as it is.</p>' : ''}`
     : `<div class="empty"><div class="big">${SVG.ok}</div>Nothing is waiting to send.<br><span class="small">Photos you save and checklists you send show here.</span></div>
       <div class="actions col"><button class="btn pri big" id="sHome">Back to start</button></div>`}</div>
+  ${open.length ? `<div class="warn" id="notFin">${open.length} ${open.length === 1 ? 'checklist of this visit is' : 'checklists of this visit are'} not finished: ${open.length === 1 ? 'it stays' : 'they stay'} on this phone and ${open.length === 1 ? 'does' : 'do'} not go in the file. The finished ones go now; you or another technician can finish the rest.</div>
+      <div class="card" id="mineList3">${open.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
+        <span class="small muted">${d.st === 'progress' ? 'Not yet: not finished' : d.sentAt ? 'Changed after you finished it' : 'Not finished'}</span></div><button class="btn sm" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>` : ''}
   ${dr.length && !waiting && !open.length ? `<div class="warn">${dr.length} ${dr.length === 1 ? 'checklist is' : 'checklists are'} not sent yet, so ${dr.length === 1 ? 'it does' : 'they do'} not go in the file. Open ${dr.length === 1 ? 'it' : 'them'} and press Yes, finished or Not yet:</div><div class="card" id="mineList">${dr.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
       <span class="small muted">${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</span></div><button class="btn sm" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>` : ''}
   ${rd.length ? `<details class="card"><summary class="sum">What is in the file (${rd.length})</summary><div id="mineList2">${rd.map(row).join('')}</div></details>` : ''}
@@ -7090,7 +7086,6 @@ async function makeFile(asTxt) {
   asTxt = asTxt === true;
   await reloadBox();
   const rd = ready(); if (!rd.length) return toast('Nothing is ready', true);
-  if (notDone(rd).length) { draw(); return toast('Finish every checklist of the visit first', true); }
   const files = [];
   for (const x of rd) {
     if (x.kind === 'photo') { files.push({ name: x.name, bytes: unb64(x.data) }, { name: x.name + '.json', bytes: utf8(x.side) }); }
