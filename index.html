@@ -423,7 +423,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.16';
+const VERSION = '0.41.17';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -6369,6 +6369,20 @@ function resumeAt(t, d) {
   return { page: pages.length - 1, dev: -1, what: 'all is answered, check and finish' };
 }
 
+/** v0.41.17: how many answers are still empty (a device's checks, or the items), and where the first one is. */
+function emptyOf(t, a) {
+  const pages = pagesOf(t);
+  if (t.kind === 'devices') {
+    if (!t.checks.length) return { n: 0 };
+    const n = a.rows.reduce((m, r) => m + t.checks.filter(c => !(r.c || {})[c.k]).length, 0);
+    const dev = a.rows.findIndex(r => t.checks.some(c => !(r.c || {})[c.k]));
+    return { n, page: pages.findIndex(p => p.k === 'devices'), dev };
+  }
+  const n = allItems(t).filter(it => !(a.items[it.k] || {}).v).length;
+  const page = pages.findIndex(p => p.k === 'items' && t.groups[p.gi].sections[p.si].items.slice(p.from, p.to).some(it => !(a.items[it.k] || {}).v));
+  return { n, page, dev: -1 };
+}
+
 // ----------------------------------------------------------- checklists: one page at a time
 const PER_PAGE = 10;
 const segHtml = (v, attrs) => `<span class="seg" ${attrs}>${['Y', 'N', 'NA'].map(x => `<button data-v="${x}" class="${v === x ? 'on' : ''}">${x === 'NA' ? 'N/A' : x === 'Y' ? 'Pass' : 'Fail'}</button>`).join('')}</span>`;
@@ -6633,14 +6647,14 @@ function factsHtml(t, a) {
 }
 
 function reviewHtml(t, d) {
-  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), left = s.total - s.done;
+  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), emp = emptyOf(t, d.answers);
   const nList = t.kind === 'devices'
     ? sheet.answers.rows.flatMap((r, i) => t.checks.filter(c => r.c[c.k] === 'N').map(c => `${rowName(t, r, i)}: ${niceText(c.t)}`))
     : allItems(t).filter(it => (sheet.answers.items[it.k] || {}).v === 'N').map(it => `${it.no}. ${niceText(it.t)}`);
   return `<div class="card"><div class="sum3">
       ${t.kind === 'devices' ? `<div><b class="n">${s.rows}</b><span>${t.checks.length ? 'devices' : 'lines'}</span></div>` : `<div><b class="n">${s.done}/${s.total}</b><span>answered</span></div>`}
       <div class="y"><b class="n">${s.y}</b><span>Pass</span></div><div class="nn2"><b class="n">${s.n}</b><span>Fail</span></div></div>
-    ${left > 0 && t.checks !== undefined && (t.kind !== 'devices' || t.checks.length) ? `<div class="warn" style="margin-top:12px">${left} ${t.kind === 'devices' ? 'checks are' : 'items are'} still empty. Go back to fill them, or send it like this.</div>` : ''}
+    ${emp.n ? `<div class="warn" style="margin-top:12px">${emp.n} ${t.kind === 'devices' ? (emp.n === 1 ? 'check is' : 'checks are') : (emp.n === 1 ? 'item is' : 'items are')} still empty. <b>Finished</b> opens when each one has Pass, Fail or N/A. If you come back another day: <b>Not yet</b>.</div>` : ''}
     ${nList.length ? `<p class="defh">${SVG.alert}<b>Defects</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 </div>
     <div class="card" id="matCard"><h2>Materials needed</h2>
@@ -6648,7 +6662,7 @@ function reviewHtml(t, d) {
       ${partsHtml(sheet.answers.mats)}
       <div class="actions"><button class="btn" data-part>+ Add a material</button></div></div>
     <div class="card fin"><h2>Is the work on this checklist finished?</h2>
-      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>continue another day</small></button><button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button></div>
+      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>continue another day</small></button>${emp.n ? `<button class="btn pri big" id="eEmpty">${SVG.edit}${emp.n} empty<small>go to the first one</small></button>` : `<button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button>`}</div>
       <p class="muted small" style="margin-bottom:0">Nothing is sent now: it waits on this phone. When the visit is done, press <b>Send</b> at the top</p></div>
     <div class="actions" style="margin-top:20px"><button class="btn sm bad" id="eDel">Delete this checklist from the phone</button></div>`;
 }
@@ -6684,6 +6698,7 @@ function wireEditor(d, t, pages) {
   on('goSend', () => { saveDrafts(); S.sendBack = 'edit'; S.sendEdit = { sid: d.sid, page: e.page, dev: e.dev, back: e.back }; S.edit = null; go('send'); });
   on('eBack', () => move(-1));
   on('eDone', () => sendChecklist(d, t, 'done'));
+  on('eEmpty', () => { const x = emptyOf(t, a); if (x.page < 0) return; S.edit.page = x.page; S.edit.dev = x.dev; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); toast(`${x.n} still empty: Pass, Fail or N/A`); });
   on('eLater', () => sendChecklist(d, t, 'progress'));
   on('eDel', () => dialog(`<h3>Delete this checklist?</h3><p class="muted small">${delNote}</p>
       <div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
@@ -6847,6 +6862,7 @@ async function sendChecklist(d, t, st) {
   const sheet = sheetOf(d, t), s = stats(t, sheet.answers);
   const anyPh = Object.values(sheet.answers.items).some(x => x.ph);
   if (t.kind === 'devices' ? !sheet.answers.rows.length : !s.done && !anyPh) return toast(t.kind === 'devices' ? 'Add at least one device' : 'Answer at least one item', true);
+  if (st === 'done' && emptyOf(t, d.answers).n) return toast('Some answers are still empty: fill them (Pass, Fail or N/A), or press Not yet', true);
   document.querySelectorAll('#eDone,#eLater').forEach(b => { b.disabled = true; });
   try {
     // the photos taken on its items and devices go in the same WhatsApp file, before it
