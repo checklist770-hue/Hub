@@ -423,7 +423,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.17';
+const VERSION = '0.41.18';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5741,12 +5741,37 @@ const isSite = () => !!(S.list && S.list.site);
 // v0.39.2: lists of Site Hub before 0.39.2 (v 1) went to the technicians: the page drops them, only a new list works
 const LIST_V = 2;
 
+/** v0.41.18: the page can be open twice on a phone (the site link opened again from WhatsApp makes a new one, the old one
+ *  stays behind). Only the page in front saves; one that comes back takes what the other saved before it does anything. */
+// v0.41.18: drafts from before carry no device ids: give them now, once, so every send uses the same ones
+{ let n = 0; for (const x of Object.values(S.drafts || {})) for (const r of ((x || {}).answers || {}).rows || []) if (r && !r.i) { r.i = uid('r'); n++; } if (n) keep('drafts', S.drafts); }
+const TAB = uid('t');
+let myRev = (() => { try { return localStorage.getItem(K + 'rev') || ''; } catch (e) { return ''; } })();
+const storedRev = () => { try { return localStorage.getItem(K + 'rev') || ''; } catch (e) { return ''; } };
+const activeTab = () => { try { return localStorage.getItem(K + 'active') || ''; } catch (e) { return ''; } };
+/** Another page saved since this one read: take its drafts (they are newer) and show them. */
+function refreshDrafts() {
+  const r = storedRev(); if (!r || r === myRev) return false;
+  myRev = r; S.drafts = load('drafts', {}) || {}; try { clearTimeout(saveT); } catch (e) { }
+  if (S.edit) { if (S.drafts[S.edit.sid]) drawEditor(); else { S.edit = null; go('home'); } } else if (S.screen) draw();
+  toast('This page was open twice: it now shows what was saved last.');
+  return true;
+}
+function claimTab() { refreshDrafts(); try { localStorage.setItem(K + 'active', TAB); } catch (e) { } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') claimTab(); else if (activeTab() === TAB) saveDrafts(); });
+window.addEventListener('pageshow', () => claimTab());
+try { localStorage.setItem(K + 'active', TAB); } catch (e) { }       // the page just opened is the one in front
+window.addEventListener('pagehide', () => { if (activeTab() === TAB) saveDrafts(); });
+
 function saveDrafts() {
+  if (activeTab() && activeTab() !== TAB) { refreshDrafts(); return; }       // a newer page is in front: never write over it
+  if (refreshDrafts()) return;
   // a phone keeps 5 MB: drafts sent more than 30 days ago go first
   const old = Date.now() - 30 * 864e5;
   for (const [k, d] of Object.entries(S.drafts)) if (d.sentAt && Date.parse(d.sentAt) < old && d.updAt <= d.sentAt) delete S.drafts[k];
   // (a checklist in progress too: after 30 days the office has it, and the list carries it to the next phone)
   if (!keep('drafts', S.drafts)) toast('Phone storage is full: send the WhatsApp file and delete drafts you finished.', true);
+  else { myRev = TAB + '.' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); try { localStorage.setItem(K + 'rev', myRev); } catch (e) { } }
 }
 
 // ----------------------------------------------------------- start
@@ -6007,6 +6032,8 @@ const bar = (left, right, top) => `<div class="navbar">${top || ''}<div class="i
 const drafts = () => Object.values(S.drafts).filter(d => !d.sentAt || d.updAt > d.sentAt || d.st === 'progress').sort((a, b) => (a.updAt < b.updAt ? 1 : -1));
 const pending = () => Object.values(S.drafts).filter(d => !d.sentAt || d.updAt > d.sentAt).sort((a, b) => (a.updAt < b.updAt ? 1 : -1));
 const today = () => nowIso().slice(0, 10);
+/** v0.41.18: a device's own id (two devices can carry the same tag on a site: 73 in the store and 73 in production). */
+const newRow = f => ({ i: uid('r'), f: f || {}, c: {} });
 /** Who answered and when: the office joins the days of a visit item by item. */
 const mark = x => { if (x) { x.b = S.name; x.d = today(); } return x; };
 
@@ -6273,7 +6300,7 @@ function defTenure(t, pv, date) {
 function officeAnswers(a) {
   const o = JSON.parse(JSON.stringify({ items: (a && a.items) || {}, plates: (a && a.plates) || {}, rows: (a && a.rows) || [], facts: (a && a.facts) || {} }));
   if (a && a.mats && a.mats.length) o.mats = JSON.parse(JSON.stringify(a.mats));      // v0.37.1
-  o.rows = o.rows.map(r => Object.assign(r, { f: r.f || {}, c: r.c || {} }));
+  o.rows = o.rows.map(r => Object.assign(r, { f: r.f || {}, c: r.c || {}, i: r.i || uid('r') }));
   return o;
 }
 function officeCk(d) {
@@ -6292,8 +6319,16 @@ function fillFromOffice(d) {
   for (const [k, f] of Object.entries(o.facts)) if (!a.facts[k]) a.facts[k] = f;
   const fs = t.fields || [], tk = fs[0] && fs[0].k;
   const sig = r => { const tv = tk && String((r.f || {})[tk] || '').trim(); return tv ? 't:' + tv.toLowerCase() : 'f:' + fs.map(f => String((r.f || {})[f.k] || '').trim().toLowerCase()).join('|'); };
+  const full = r => fs.map(f => String((r.f || {})[f.k] || '').trim().toLowerCase()).join('|'), taken = new Set();
+  const match = r => {        // v0.41.18: the same tag on two devices is not one device
+    const byId = r.i && a.rows.find(y => y.i === r.i && !taken.has(y)); if (byId) return byId;
+    const s = sig(r), same = a.rows.filter(y => !taken.has(y) && sig(y) === s && (!y.i || !r.i || y.i === r.i));
+    if (!same.length) return null;
+    if (a.rows.filter(y => sig(y) === s).length === 1 && o.rows.filter(y => sig(y) === s).length === 1) return same[0];
+    return same.find(y => full(y) === full(r)) || null;
+  };
   for (const r of o.rows) {
-    const m = a.rows.find(y => sig(y) === sig(r));
+    const m = match(r); if (m) taken.add(m);
     if (!m) { a.rows.push(r); n++; continue; }
     for (const [ck, cv] of Object.entries(r.c)) if (!m.c[ck]) { m.c[ck] = cv; n++; }
   }
@@ -6314,7 +6349,7 @@ function preAll(t) {
     const f = Object.assign({}, r.f), l0 = String(f.loc || '').trim();
     if (p.l && hasLoc && !l0.toLowerCase().includes(p.l.toLowerCase())) f.loc = l0 ? p.l + ' · ' + l0 : p.l;
     const sig = JSON.stringify(Object.keys(f).sort().map(k => [k, f[k]]));
-    if (!seen.has(sig)) { seen.add(sig); rows.push({ f }); }
+    if (!seen.has(sig)) { seen.add(sig); rows.push(newRow(f)); }
   }
   const plates = {}, facts = {};
   for (const p of ps.slice().reverse()) { Object.assign(plates, (p.a && p.a.plates) || {}); Object.assign(facts, (p.a && p.a.facts) || {}); }
@@ -6326,7 +6361,7 @@ function newDraft(t, label, ck, all) {
   const pre = all ? preAll(t) : (c.pre || []).find(p => p.k === t.key && (p.l || '').toLowerCase() === label.toLowerCase());
   const header = Object.assign({}, (pre && pre.h) || {}, (ck && ck.h) || {});
   let answers = { items: {}, plates: Object.assign({}, (pre && pre.a && pre.a.plates) || {}), rows: [], facts: Object.assign({}, (pre && pre.a && pre.a.facts) || {}) };
-  if (t.kind === 'devices') answers.rows = ((pre && pre.a && pre.a.rows) || []).filter(r => r.f && Object.keys(r.f).length).map(r => ({ f: Object.assign({}, r.f), c: {} }));
+  if (t.kind === 'devices') answers.rows = ((pre && pre.a && pre.a.rows) || []).filter(r => r.f && Object.keys(r.f).length).map(r => newRow(Object.assign({}, r.f)));
   if (ck) answers = officeAnswers(ck.a);
   const d = { sid: uid('s'), pn: c.pn, cid: cidOf(c), visit: v.no, cname: c.name, key: t.key, label, tenure: defTenure(t, c.pv, v.date), header, answers, remarks: '',
     updAt: nowIso(), sentAt: '', fromPre: !!pre || !!ck, st: ck && ck.st === 'progress' ? 'progress' : '', office: ck && S.list ? S.list.madeAt : '', ckid: ck && ck.id != null ? ck.id : undefined };
@@ -6368,6 +6403,16 @@ function resumeAt(t, d) {
   if (i >= 0) return { page: i, dev: -1, what: `step ${i + 1} of ${pages.length}` };
   return { page: pages.length - 1, dev: -1, what: 'all is answered, check and finish' };
 }
+
+/** v0.41.18: the tags on more than one device ({ tag: [row indexes] }). A tag is on one device only. */
+function dupTags(t, a) {
+  const k = t.kind === 'devices' && t.checks.length && t.fields[0] && t.fields[0].k; if (!k) return {};
+  const m = {}; a.rows.forEach((r, i) => { const v = normK((r.f || {})[k]); if (v) (m[v] = m[v] || []).push(i); });
+  for (const v of Object.keys(m)) if (m[v].length < 2) delete m[v];
+  return m;
+}
+const dupNote = (t, a, i) => { const k = t.fields[0] && t.fields[0].k, v = normK(((a.rows[i] || {}).f || {})[k]), xs = v ? (dupTags(t, a)[v] || []).filter(j => j !== i) : [];
+  return xs.length ? `<div class="warn" id="dupw">This tag is also on ${xs.map(j => 'device ' + (j + 1) + ' (' + esc(rowName(t, a.rows[j], j)) + ')').join(', ')}. A tag is on one device only: check the tag in front of you.</div>` : '<div id="dupw"></div>'; };
 
 /** v0.41.17: how many answers are still empty (a device's checks, or the items), and where the first one is. */
 function emptyOf(t, a) {
@@ -6628,6 +6673,7 @@ function deviceHtml(t, r, i) {
   return `<div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>${esc(rowName(t, r, i))}</p></div></div>
     <details class="acc" open><summary><b>Asset Details</b><i class="chv">${SVG.chev}</i></summary><div class="arows">
       ${t.fields.map((f, fi) => `<label class="arow"><span title="${esc(f.l)}">${[SVG.list, SVG.pin, SVG.bld][fi] || SVG.list}${esc(shortLabel(f.l))}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></details>
+    ${t.checks.length ? dupNote(t, S.drafts[S.edit.sid].answers, i) : ''}
     ${t.checks.length ? `<div class="sechead"><div class="sp"><b>Inspection Checklist</b><span class="muted small">${t.checks.length} checks</span></div><button class="btn sm" id="devY">${SVG.ok}All Pass</button></div>
     <div class="qlist">${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
       return `<div class="q1 cmp ${c0[c.k] === 'N' ? 'no' : ''} ${c === rdc ? 'rd' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><span class="nn n">${c.n || ci + 1}</span><div class="qx"><b>${esc(niceText(c.t))}</b>${c.g ? `<span class="tools"><small>${esc(c.g)}</small></span>` : ''}</div>${segHtml(c0[c.k], 'data-cv')}${od ? odNote(od) : ''}${c === rdc ? readingHtml(rdu, r, 'Reading', 'data-rr') : ''}</div>`; })}</div>` : ''}
@@ -6647,13 +6693,14 @@ function factsHtml(t, a) {
 }
 
 function reviewHtml(t, d) {
-  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), emp = emptyOf(t, d.answers);
+  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), emp = emptyOf(t, d.answers), dups = dupTags(t, d.answers), nd = Object.keys(dups).length;
   const nList = t.kind === 'devices'
     ? sheet.answers.rows.flatMap((r, i) => t.checks.filter(c => r.c[c.k] === 'N').map(c => `${rowName(t, r, i)}: ${niceText(c.t)}`))
     : allItems(t).filter(it => (sheet.answers.items[it.k] || {}).v === 'N').map(it => `${it.no}. ${niceText(it.t)}`);
   return `<div class="card"><div class="sum3">
       ${t.kind === 'devices' ? `<div><b class="n">${s.rows}</b><span>${t.checks.length ? 'devices' : 'lines'}</span></div>` : `<div><b class="n">${s.done}/${s.total}</b><span>answered</span></div>`}
       <div class="y"><b class="n">${s.y}</b><span>Pass</span></div><div class="nn2"><b class="n">${s.n}</b><span>Fail</span></div></div>
+    ${nd ? `<div class="warn" style="margin-top:12px"><b>${nd} ${nd === 1 ? 'tag is' : 'tags are'} on more than one device.</b> A tag is on one device only: fix the tag of the wrong one. <b>Finished</b> opens when they are fixed.<ul class="nl">${Object.values(dups).slice(0, 20).map(xs => `<li>${xs.map(j => esc(rowName(t, d.answers.rows[j], j))).join(' · ')}</li>`).join('')}</ul></div>` : ''}
     ${emp.n ? `<div class="warn" style="margin-top:12px">${emp.n} ${t.kind === 'devices' ? (emp.n === 1 ? 'check is' : 'checks are') : (emp.n === 1 ? 'item is' : 'items are')} still empty. <b>Finished</b> opens when each one has Pass, Fail or N/A. If you come back another day: <b>Not yet</b>.</div>` : ''}
     ${nList.length ? `<p class="defh">${SVG.alert}<b>Defects</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 </div>
@@ -6662,7 +6709,7 @@ function reviewHtml(t, d) {
       ${partsHtml(sheet.answers.mats)}
       <div class="actions"><button class="btn" data-part>+ Add a material</button></div></div>
     <div class="card fin"><h2>Is the work on this checklist finished?</h2>
-      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>continue another day</small></button>${emp.n ? `<button class="btn pri big" id="eEmpty">${SVG.edit}${emp.n} empty<small>go to the first one</small></button>` : `<button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button>`}</div>
+      <div class="actions duo"><button class="btn big soft" id="eLater">${SVG.save}Not yet<small>continue another day</small></button>${nd ? `<button class="btn pri big" id="eDup">${SVG.edit}Fix the tags<small>${nd} on more than one device</small></button>` : emp.n ? `<button class="btn pri big" id="eEmpty">${SVG.edit}${emp.n} empty<small>go to the first one</small></button>` : `<button class="btn pri big" id="eDone">${SVG.ok}Finished<small>this checklist is done</small></button>`}</div>
       <p class="muted small" style="margin-bottom:0">Nothing is sent now: it waits on this phone. When the visit is done, press <b>Send</b> at the top</p></div>
     <div class="actions" style="margin-top:20px"><button class="btn sm bad" id="eDel">Delete this checklist from the phone</button></div>`;
 }
@@ -6698,6 +6745,7 @@ function wireEditor(d, t, pages) {
   on('goSend', () => { saveDrafts(); S.sendBack = 'edit'; S.sendEdit = { sid: d.sid, page: e.page, dev: e.dev, back: e.back }; S.edit = null; go('send'); });
   on('eBack', () => move(-1));
   on('eDone', () => sendChecklist(d, t, 'done'));
+  on('eDup', () => { const xs = Object.values(dupTags(t, a))[0]; if (!xs) return; S.edit.page = pages.findIndex(p => p.k === 'devices'); S.edit.dev = xs[xs.length - 1]; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); });
   on('eEmpty', () => { const x = emptyOf(t, a); if (x.page < 0) return; S.edit.page = x.page; S.edit.dev = x.dev; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); toast(`${x.n} still empty: Pass, Fail or N/A`); });
   on('eLater', () => sendChecklist(d, t, 'progress'));
   on('eDel', () => dialog(`<h3>Delete this checklist?</h3><p class="muted small">${delNote}</p>
@@ -6710,7 +6758,7 @@ function wireEditor(d, t, pages) {
   // a page of items
   on('pageY', () => { const s = t.groups[pg.gi].sections[pg.si]; for (const it of s.items.slice(pg.from, pg.to)) { const x = (a.items[it.k] = a.items[it.k] || {}); if (!x.v) { x.v = 'Y'; mark(x); } } touch(d); redraw(); });
   // the devices
-  const addDev = tag => { const f = {}; if (tag && t.fields[0]) f[t.fields[0].k] = tag; a.rows.push({ f, c: {} }); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor();
+  const addDev = tag => { const f = {}; if (tag && t.fields[0]) f[t.fields[0].k] = tag; a.rows.push(newRow(f)); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor();
     setTimeout(() => { const f2 = [...document.querySelectorAll('[data-f]')].find(x => !x.value) || document.querySelector('[data-f]'); if (f2) f2.focus(); }, 30); };
   on('addRow', () => addDev('')); on('addRow2', () => addDev(''));
   const dq = $('devQ');
@@ -6725,7 +6773,7 @@ function wireEditor(d, t, pages) {
   on('dCopy', () => {
     const r = a.rows[e.dev], f = Object.assign({}, r.f);
     if (t.fields[0]) delete f[t.fields[0].k];          // the tag is the device's own
-    a.rows.splice(e.dev + 1, 0, { f, c: {} }); e.dev++; touch(d); window.scrollTo(0, 0); drawEditor(); toast('New device: type its tag');
+    a.rows.splice(e.dev + 1, 0, newRow(f)); e.dev++; touch(d); window.scrollTo(0, 0); drawEditor(); toast('New device: type its tag');
   });
   on('dDel', () => { const i = e.dev; dialog(`<h3>Delete device ${i + 1}?</h3><p class="muted small">${esc(rowName(t, a.rows[i], i))}</p><div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
     b => { if (b.dataset.o === 'y') { a.rows.splice(i, 1); e.dev = -1; touch(d); drawEditor(); } }); });
@@ -6741,7 +6789,7 @@ function wireEditor(d, t, pages) {
       return touch(d);
     }
     if (e.dev >= 0 && a.rows[e.dev]) {
-      const r = a.rows[e.dev]; if (el.dataset.f) r.f[el.dataset.f] = el.value;
+      const r = a.rows[e.dev]; if (el.dataset.f) { r.f[el.dataset.f] = el.value; if (t.fields[0] && el.dataset.f === t.fields[0].k && t.checks.length && $('dupw')) $('dupw').outerHTML = dupNote(t, a, e.dev); }
       else if (el.hasAttribute('data-rr')) {
         const u = el.dataset.unit, v = el.value.trim();
         r.r = u && /^[\d.,\s\/+-]+$/.test(v) ? v + ' ' + u : el.value;
@@ -6757,8 +6805,18 @@ function wireEditor(d, t, pages) {
     if (tn) { d.tenure = d.tenure === tn.dataset.ten ? '' : tn.dataset.ten; const sl = $('eTen'); if (sl) sl.value = d.tenure; touch(d); return redraw(); }
     const fv = el.closest('[data-fv]');
     if (fv) { const k = fv.closest('[data-fact-seg]').dataset.factSeg; a.facts = a.facts || {}; a.facts[k] = a.facts[k] === fv.dataset.fv ? '' : fv.dataset.fv; touch(d); return redraw(); }
-    if (el.closest('#addQ')) { const q = String(e.devQ || '').trim(); const f = {}; if (q && t.fields[0]) f[t.fields[0].k] = q; a.rows.push({ f, c: {} }); e.dev = a.rows.length - 1; e.devQ = ''; touch(d); window.scrollTo(0, 0); drawEditor(); return; }
-    const row = el.closest('[data-row]'); if (row) { e.dev = +row.dataset.row; e.devQ = ''; window.scrollTo(0, 0); return drawEditor(); }
+    if (el.closest('#addQ')) return addDev(String(e.devQ || '').trim());
+    const row = el.closest('[data-row]');
+    if (row) {
+      const i = +row.dataset.row, r = a.rows[i], q = String(e.devQ || '').trim();
+      // v0.41.18: found by its tag and already checked today: maybe it is another device with the same tag
+      if (q && t.checks.length && r && r.d === today() && t.checks.every(c => (r.c || {})[c.k])) {
+        return dialog(`<h3>${esc(rowName(t, r, i))} is already checked today</h3><p class="muted small">A tag is on one device only. If the one in front of you is another device, its tag is not ${esc(r.f[t.fields[0].k] || q)}: look at it again.</p>
+          <button class="opt" data-o="o">Open it<small>The same device: change its checks</small></button><div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`,
+          b => { if (b.dataset.o === 'o') { e.dev = i; e.devQ = ''; window.scrollTo(0, 0); drawEditor(); } });
+      }
+      e.dev = i; e.devQ = ''; window.scrollTo(0, 0); return drawEditor();
+    }
     const cam = el.closest('[data-cam],[data-camrow]');
     if (cam) { const it = cam.closest('[data-it]'); e.camFor = it ? { k: it.dataset.it } : { row: e.dev }; const ci = $('ckCam'); ci.value = ''; ci.click(); return; }
     const pic = el.closest('[data-ph]'); if (pic) return picDialog(d, pic.dataset.ph, redraw);
@@ -6844,7 +6902,8 @@ function sheetOf(d, t) {
     const c = {}; for (const [k, v] of Object.entries(r.c || {})) if (v) c[k] = v;
     const rr = (r.r || '').trim(), ph = (r.ph || []).filter(Boolean);
     if (!Object.keys(f).length && !Object.keys(c).length && !rr && !ph.length) continue;
-    const o = { f, c }; if (rr) o.r = rr; if (ph.length) o.ph = ph; rows.push(who(o, r));
+    if (!r.i) r.i = uid('r');          // a draft from before 0.41.18: its id is kept with it from now
+    const o = { f, c, i: r.i }; if (rr) o.r = rr; if (ph.length) o.ph = ph; rows.push(who(o, r));
   }
   const header = {}; for (const [k] of hdrFor(t)) if ((d.header[k] || '').trim()) header[k] = d.header[k].trim();
   return { sid: d.sid, key: t.key, label: d.label.trim(), tenure: d.tenure, header, answers: Object.assign({ items, plates, rows, facts }, partsOf(a.mats).length ? { mats: partsOf(a.mats) } : {}), remarks: (d.remarks || '').trim(), title: t.name + (d.label.trim() ? ' · ' + d.label.trim() : '') };
@@ -6862,6 +6921,7 @@ async function sendChecklist(d, t, st) {
   const sheet = sheetOf(d, t), s = stats(t, sheet.answers);
   const anyPh = Object.values(sheet.answers.items).some(x => x.ph);
   if (t.kind === 'devices' ? !sheet.answers.rows.length : !s.done && !anyPh) return toast(t.kind === 'devices' ? 'Add at least one device' : 'Answer at least one item', true);
+  if (st === 'done' && Object.keys(dupTags(t, d.answers)).length) return toast('A tag is on more than one device: fix it first', true);
   if (st === 'done' && emptyOf(t, d.answers).n) return toast('Some answers are still empty: fill them (Pass, Fail or N/A), or press Not yet', true);
   document.querySelectorAll('#eDone,#eLater').forEach(b => { b.disabled = true; });
   try {
