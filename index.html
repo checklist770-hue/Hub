@@ -96,6 +96,7 @@ details.donegrp{margin-top:6px}details.donegrp summary{cursor:pointer;color:var(
 .seg.wrap button{padding:6px 14px}
 .seg button.on[data-fv]{background:var(--acc);color:#fff}
 .note{background:var(--acc-soft);border-radius:14px;padding:12px 14px;font-size:14px}
+.req{color:var(--red)}
 .warn{background:var(--amber-soft);color:var(--amber);border-radius:14px;padding:12px 14px;font-size:14px}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 .hide{display:none!important}
@@ -423,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.20';
+const VERSION = '0.41.21';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5584,8 +5585,9 @@ function phoneOrder(f) {
   return f;
 }
 // v0.49: only what the printed checklist shows; a list form (hose reels, extinguishers ...) has the location on each row
-const HEADER = [['location', 'EQUIPMENT LOCATION'], ['servicer', "SERVICER'S NAME / SERVICE TEAM"], ['description', 'BRIEF DESCRIPTION OF SYSTEM / OTHER DETAILS']];
-const hdrFor = t => t.kind === 'devices' ? HEADER.filter(([k]) => k !== 'location') : HEADER;
+// v0.41.21: the tag of a single-equipment form (alarm valve, pump ...): two on a visit are told apart by it, not by the place
+const HEADER = [['tag', 'EQUIPMENT TAG NO.'], ['location', 'EQUIPMENT LOCATION'], ['servicer', "SERVICER'S NAME / SERVICE TEAM"], ['description', 'BRIEF DESCRIPTION OF SYSTEM / OTHER DETAILS']];
+const hdrFor = t => t.kind === 'devices' ? HEADER.filter(([k]) => k !== 'location' && k !== 'tag') : HEADER;
 const STATE = { done: 'Done', cancel: 'Cancelled', late: 'Late', due: 'This month', coming: 'Coming', nodate: 'No date' };
 const SVG = {
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
@@ -6411,25 +6413,51 @@ function resumeAt(t, d) {
 }
 
 /** v0.41.18: the tags on more than one device ({ tag: [row indexes] }). A tag is on one device only. */
+/** v0.41.21: the tag box of a list form ("tag"; the logs of dates / panels have none). */
+const tagKey = t => t.kind === 'devices' && t.fields[0] && t.fields[0].k === 'tag' ? 'tag' : null;
+/** v0.41.21: the other sheets of this form on the same visit: this phone's, and the office's not opened here (from the list). */
+function siblings(d) {
+  const c = siteOf(d); if (!c) return [];
+  const v = c.visits.find(x => x.no === d.visit), own = officeCk(d), t = form(d.key), nm = t ? niceName(t.name) : d.key;
+  const ds = Object.values(S.drafts).filter(x => x.sid !== d.sid && x.key === d.key && x.visit === d.visit && siteOf(x) === c);
+  const used = new Set(ds.map(x => x.ckid).filter(x => x != null)); if (own) used.add(own.id);
+  const os = ((v && v.ck) || []).filter(x => x.k === d.key && x.a && x !== own && !used.has(x.id));
+  return [...ds.map(x => ({ name: x.label ? `the sheet "${x.label}"` : `another ${nm} sheet on this phone`, rows: (x.answers || {}).rows || [], h: x.header || {} })),
+    ...os.map(x => ({ name: x.l ? `the office's sheet "${x.l}"` : `the office's ${nm} sheet`, rows: (x.a || {}).rows || [], h: x.h || {} }))];
+}
+/** v0.41.21: this sheet's tags another sheet of the visit has: [{ tag, i (the device, -1 = the equipment's own tag), where }]. */
+function crossTags(d, t) {
+  const sb = siblings(d), out = [];
+  if (t.kind === 'devices') {
+    const k = tagKey(t); if (!k || !sb.length) return out;
+    d.answers.rows.forEach((r, i) => { const v = normK((r.f || {})[k]), x = v && sb.find(y => y.rows.some(z => normK((z.f || {})[k]) === v)); if (x) out.push({ tag: r.f[k], i, where: x.name }); });
+  } else {
+    const v = normK(d.header.tag), x = v && sb.find(y => normK(y.h.tag) === v); if (x) out.push({ tag: d.header.tag, i: -1, where: x.name });
+  }
+  return out;
+}
 function dupTags(t, a) {
-  const k = t.kind === 'devices' && t.checks.length && t.fields[0] && t.fields[0].k; if (!k) return {};
+  const k = tagKey(t); if (!k) return {};
   const m = {}; a.rows.forEach((r, i) => { const v = normK((r.f || {})[k]); if (v) (m[v] = m[v] || []).push(i); });
   for (const v of Object.keys(m)) if (m[v].length < 2) delete m[v];
   return m;
 }
-const dupNote = (t, a, i) => { const k = t.fields[0] && t.fields[0].k, v = normK(((a.rows[i] || {}).f || {})[k]), xs = v ? (dupTags(t, a)[v] || []).filter(j => j !== i) : [];
+const dupNote = (t, a, i) => { const k = tagKey(t), v = normK(((a.rows[i] || {}).f || {})[k]), xs = v ? (dupTags(t, a)[v] || []).filter(j => j !== i) : [];
   return xs.length ? `<div class="warn" id="dupw">This tag is also on ${xs.map(j => 'device ' + (j + 1) + ' (' + esc(rowName(t, a.rows[j], j)) + ')').join(', ')}. A tag is on one device only: check the tag in front of you.</div>` : '<div id="dupw"></div>'; };
 
 /** v0.41.17: how many answers are still empty (a device's checks, or the items), and where the first one is. */
-function emptyOf(t, a) {
-  const pages = pagesOf(t);
+function emptyOf(t, a, d) {
+  const pages = pagesOf(t), tk = tagKey(t);
   if (t.kind === 'devices') {
-    if (!t.checks.length) return { n: 0 };
+    // v0.41.21: a device's tag is a must too
+    const noTag = r => !!tk && !normK((r.f || {})[tk]), tags = a.rows.filter(noTag).length;
     const n = a.rows.reduce((m, r) => m + t.checks.filter(c => !(r.c || {})[c.k]).length, 0);
-    const dev = a.rows.findIndex(r => t.checks.some(c => !(r.c || {})[c.k]));
-    return { n, page: pages.findIndex(p => p.k === 'devices'), dev };
+    if (!n && !tags) return { n: 0 };
+    const dev = a.rows.findIndex(r => noTag(r) || t.checks.some(c => !(r.c || {})[c.k]));
+    return { n: n + tags, tags, page: pages.findIndex(p => p.k === 'devices'), dev, why: dev >= 0 && noTag(a.rows[dev]) ? 'tag' : '' };
   }
   const n = allItems(t).filter(it => !(a.items[it.k] || {}).v).length;
+  if (d && !normK((d.header || {}).tag)) return { n: n + 1, tags: 1, page: 0, dev: -1, why: 'tag' };       // v0.41.21: the equipment's tag
   const page = pages.findIndex(p => p.k === 'items' && t.groups[p.gi].sections[p.si].items.slice(p.from, p.to).some(it => !(a.items[it.k] || {}).v));
   return { n, page, dev: -1 };
 }
@@ -6559,10 +6587,10 @@ function startHtml(t, d) {
     </div>
     ${(t.tenures || []).length ? `<h3 class="lbl">Service Tenure</h3><div class="chips">${t.tenures.map(x => `<button data-ten="${esc(x)}" class="${x === d.tenure ? 'on' : ''}">${esc(niceName(x))}</button>`).join('')}</div>` : ''}
     <select id="eTen" class="hide"><option value=""></option>${(t.tenures || []).map(x => `<option ${x === d.tenure ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-    <details class="acc" ${d.fromPre ? '' : 'open'}><summary><b>${t.kind === 'devices' ? 'Service details' : 'Asset details'}</b>${d.fromPre ? '<span class="tag go">filled from last time</span>' : ''}<i class="chv">${SVG.chev}</i></summary>
+    <details class="acc" ${d.fromPre && (t.kind === 'devices' || normK(d.header.tag)) ? '' : 'open'}><summary><b>${t.kind === 'devices' ? 'Service details' : 'Asset details'}</b>${d.fromPre ? '<span class="tag go">filled from last time</span>' : ''}<i class="chv">${SVG.chev}</i></summary>
       <div class="arows">
         ${t.kind === 'devices' && !d.label ? '' : `<label class="arow"><span>${SVG.pin}Name on this visit</span><input id="eLabel" class="ltr" maxlength="100" value="${esc(d.label)}" placeholder="only if more than one (Tower B)"></label>`}
-        ${hdrFor(t).map(([k, l]) => `<label class="arow ${k === 'description' ? 'tall' : ''}"><span>${k === 'location' ? SVG.map : k === 'servicer' ? SVG.bld : SVG.list}${esc(niceName(l))}</span>${k === 'description' ? `<textarea data-h="${k}" class="ltr" rows="2">${esc(d.header[k] || '')}</textarea>` : `<input data-h="${k}" class="ltr" value="${esc(d.header[k] || '')}">`}</label>`).join('')}
+        ${hdrFor(t).map(([k, l]) => `<label class="arow ${k === 'description' ? 'tall' : ''}"><span>${k === 'location' ? SVG.map : k === 'servicer' ? SVG.bld : SVG.list}${esc(niceName(l))}${k === 'tag' ? ' <b class="req">*</b>' : ''}</span>${k === 'description' ? `<textarea data-h="${k}" class="ltr" rows="2">${esc(d.header[k] || '')}</textarea>` : `<input data-h="${k}" class="ltr" value="${esc(d.header[k] || '')}">`}</label>`).join('')}
       </div></details>`;
 }
 const irow = (ic, l, v) => `<div class="irow"><i>${ic}</i><span><small>${esc(l)}</small><b>${esc(v || '–')}</b></span></div>`;
@@ -6679,7 +6707,7 @@ function deviceHtml(t, r, i) {
   return `<div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>${esc(rowName(t, r, i))}</p></div></div>
     <details class="acc" open><summary><b>Asset Details</b><i class="chv">${SVG.chev}</i></summary><div class="arows">
       ${t.fields.map((f, fi) => `<label class="arow"><span title="${esc(f.l)}">${[SVG.list, SVG.pin, SVG.bld][fi] || SVG.list}${esc(shortLabel(f.l))}</span><input data-f="${esc(f.k)}" value="${esc((r.f || {})[f.k] || '')}" maxlength="200"></label>`).join('')}</div></details>
-    ${t.checks.length ? dupNote(t, S.drafts[S.edit.sid].answers, i) : ''}
+    ${tagKey(t) ? dupNote(t, S.drafts[S.edit.sid].answers, i) : ''}
     ${t.checks.length ? `<div class="sechead"><div class="sp"><b>Inspection Checklist</b><span class="muted small">${t.checks.length} checks</span></div><button class="btn sm" id="devY">${SVG.ok}All Pass</button></div>
     <div class="qlist">${withActs(t.checks, (c, ci) => { const od = (S.edit.od || []).find(o => o.d && o.d === devKey(r) && o.c === c.k);
       return `<div class="q1 cmp ${c0[c.k] === 'N' ? 'no' : ''} ${c === rdc ? 'rd' : ''}${od ? ' od' : ''}" data-c="${esc(c.k)}"><span class="nn n">${c.n || ci + 1}</span><div class="qx"><b>${esc(niceText(c.t))}</b>${c.g ? `<span class="tools"><small>${esc(c.g)}</small></span>` : ''}</div>${segHtml(c0[c.k], 'data-cv')}${od ? odNote(od) : ''}${c === rdc ? readingHtml(rdu, r, 'Reading', 'data-rr') : ''}</div>`; })}</div>` : ''}
@@ -6699,15 +6727,16 @@ function factsHtml(t, a) {
 }
 
 function reviewHtml(t, d) {
-  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), emp = emptyOf(t, d.answers), dups = dupTags(t, d.answers), nd = Object.keys(dups).length;
+  const sheet = sheetOf(d, t), s = stats(t, sheet.answers), emp = emptyOf(t, d.answers, d), dups = dupTags(t, d.answers), cross = crossTags(d, t), nd = Object.keys(dups).length + cross.length;
   const nList = t.kind === 'devices'
     ? sheet.answers.rows.flatMap((r, i) => t.checks.filter(c => r.c[c.k] === 'N').map(c => `${rowName(t, r, i)}: ${niceText(c.t)}`))
     : allItems(t).filter(it => (sheet.answers.items[it.k] || {}).v === 'N').map(it => `${it.no}. ${niceText(it.t)}`);
   return `<div class="card"><div class="sum3">
       ${t.kind === 'devices' ? `<div><b class="n">${s.rows}</b><span>${t.checks.length ? 'devices' : 'lines'}</span></div>` : `<div><b class="n">${s.done}/${s.total}</b><span>answered</span></div>`}
       <div class="y"><b class="n">${s.y}</b><span>Pass</span></div><div class="nn2"><b class="n">${s.n}</b><span>Fail</span></div></div>
-    ${nd ? `<div class="warn" style="margin-top:12px"><b>${nd} ${nd === 1 ? 'tag is' : 'tags are'} on more than one device.</b> A tag is on one device only: fix the tag of the wrong one. <b>Finished</b> opens when they are fixed.<ul class="nl">${Object.values(dups).slice(0, 20).map(xs => `<li>${xs.map(j => esc(rowName(t, d.answers.rows[j], j))).join(' · ')}</li>`).join('')}</ul></div>` : ''}
-    ${emp.n ? `<div class="warn" style="margin-top:12px">${emp.n} ${t.kind === 'devices' ? (emp.n === 1 ? 'check is' : 'checks are') : (emp.n === 1 ? 'item is' : 'items are')} still empty. <b>Finished</b> opens when each one has Pass, Fail or N/A. If you come back another day: <b>Not yet</b>.</div>` : ''}
+    ${nd ? `<div class="warn" style="margin-top:12px"><b>${nd} ${nd === 1 ? 'tag is' : 'tags are'} on more than one device.</b> A tag is on one device only: fix the tag of the wrong one. <b>Finished</b> opens when they are fixed.<ul class="nl">${Object.values(dups).slice(0, 20).map(xs => `<li>${xs.map(j => esc(rowName(t, d.answers.rows[j], j))).join(' · ')}</li>`).join('')}${cross.slice(0, 20).map(x => `<li>${esc(x.tag)}: also in ${esc(x.where)}</li>`).join('')}</ul></div>` : ''}
+    ${emp.tags ? `<div class="warn" style="margin-top:12px">${t.kind === 'devices' ? `${emp.tags} ${emp.tags === 1 ? 'device has' : 'devices have'} no tag.` : 'The equipment has no tag (step 1).'} A tag is a must: <b>Finished</b> opens when it is typed.</div>` : ''}
+    ${emp.n - (emp.tags || 0) ? `<div class="warn" style="margin-top:12px">${emp.n - (emp.tags || 0)} ${t.kind === 'devices' ? (emp.n === 1 ? 'check is' : 'checks are') : (emp.n === 1 ? 'item is' : 'items are')} still empty. <b>Finished</b> opens when each one has Pass, Fail or N/A. If you come back another day: <b>Not yet</b>.</div>` : ''}
     ${nList.length ? `<p class="defh">${SVG.alert}<b>Defects</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 </div>
     <div class="card" id="matCard"><h2>Materials needed</h2>
@@ -6751,8 +6780,11 @@ function wireEditor(d, t, pages) {
   on('goSend', () => { saveDrafts(); S.sendBack = 'edit'; S.sendEdit = { sid: d.sid, page: e.page, dev: e.dev, back: e.back }; S.edit = null; go('send'); });
   on('eBack', () => move(-1));
   on('eDone', () => sendChecklist(d, t, 'done'));
-  on('eDup', () => { const xs = Object.values(dupTags(t, a))[0]; if (!xs) return; S.edit.page = pages.findIndex(p => p.k === 'devices'); S.edit.dev = xs[xs.length - 1]; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); });
-  on('eEmpty', () => { const x = emptyOf(t, a); if (x.page < 0) return; S.edit.page = x.page; S.edit.dev = x.dev; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); toast(`${x.n} still empty: Pass, Fail or N/A`); });
+  on('eDup', () => { const xs = Object.values(dupTags(t, a))[0] || crossTags(d, t).slice(0, 1).map(x => [x.i])[0]; if (!xs) return;
+    if (xs[0] < 0) { S.edit.page = 0; S.edit.dev = -1; window.scrollTo(0, 0); drawEditor(); const h = document.querySelector('[data-h="tag"]'); if (h) h.focus(); return toast('This tag is on another one: type the tag in front of you'); } S.edit.page = pages.findIndex(p => p.k === 'devices'); S.edit.dev = xs[xs.length - 1]; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); });
+  on('eEmpty', () => { const x = emptyOf(t, a, d); if (x.page < 0) return; S.edit.page = x.page; S.edit.dev = x.dev; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor();
+    if (x.why === 'tag') { const el = document.querySelector(t.kind === 'devices' ? '#eBody input[data-f="tag"]' : '[data-h="tag"]'); if (el) el.focus(); return toast('Type the tag first: it is a must'); }
+    toast(`${x.n} still empty: Pass, Fail or N/A`); });
   on('eLater', () => sendChecklist(d, t, 'progress'));
   on('eDel', () => dialog(`<h3>Delete this checklist?</h3><p class="muted small">${delNote}</p>
       <div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
@@ -6760,6 +6792,13 @@ function wireEditor(d, t, pages) {
   const ten = $('eTen'); if (ten) ten.onchange = ev => { d.tenure = ev.target.value; touch(d); };
   const lab = $('eLabel'); if (lab) lab.oninput = ev => { d.label = ev.target.value; touch(d); };
   document.querySelectorAll('[data-h]').forEach(el => el.oninput = () => { d.header[el.dataset.h] = el.value; touch(d); });
+  // v0.41.21: the equipment's tag: another sheet of this form on the visit has it: refused there
+  const htag = document.querySelector('[data-h="tag"]');
+  if (htag) { htag.onfocus = () => { htag.dataset.was = htag.value; };
+    htag.onchange = () => { const v = normK(htag.value), x = v && siblings(d).find(y => normK(y.h.tag) === v); if (!x) { htag.dataset.was = htag.value; return; }
+      const typed = htag.value.trim(); htag.value = d.header.tag = htag.dataset.was || ''; touch(d);
+      dialog(`<h3>Tag ${esc(typed)} is already used</h3><p class="muted small">It is the tag of ${esc(x.name)} on this visit. Two equipments do not have one tag: look at its tag again.</p>
+        <div class="actions"><button class="btn pri" data-o="t">Type the tag</button></div>`, () => htag.focus()); }; }
   const rem = $('eRem'); if (rem) rem.oninput = ev => { d.remarks = ev.target.value; touch(d); };
   // a page of items
   on('pageY', () => { const s = t.groups[pg.gi].sections[pg.si]; for (const it of s.items.slice(pg.from, pg.to)) { const x = (a.items[it.k] = a.items[it.k] || {}); if (!x.v) { x.v = 'Y'; mark(x); } } touch(d); redraw(); });
@@ -6782,19 +6821,22 @@ function wireEditor(d, t, pages) {
     a.rows.splice(e.dev + 1, 0, newRow(f)); e.dev++; touch(d); window.scrollTo(0, 0); drawEditor(); toast('New device: type its tag');
   });
   on('dDel', () => { const i = e.dev; dialog(`<h3>Delete device ${i + 1}?</h3><p class="muted small">${esc(rowName(t, a.rows[i], i))}</p><div class="actions"><button class="btn bad" data-o="y">Delete</button><button class="btn" data-o="x">No</button></div>`,
-    b => { if (b.dataset.o === 'y') { a.rows.splice(i, 1); e.dev = -1; touch(d); drawEditor(); } }); });
+    b => { if (b.dataset.o === 'y') { const r = a.rows[i]; if (r && r.i) (a.gone = a.gone || []).push(r.i); a.rows.splice(i, 1); e.dev = -1; touch(d); drawEditor(); } }); });
   const body = $('eBody');
   // v0.41.20: a tag already on another device is refused as soon as he leaves the box (Enter, a check, Done ...): the box
   // goes back to what it had and he is told which device has it, there in front of the device, not at the end
-  const tagK = t.kind === 'devices' && t.checks.length && t.fields[0] && t.fields[0].k;
+  const tagK = tagKey(t);
   body.addEventListener('focusin', ev => { const el = ev.target; if (tagK && el.dataset && el.dataset.f === tagK) el.dataset.was = el.value; });
   body.onchange = ev => {
     const el = ev.target; if (!tagK || !el.dataset || el.dataset.f !== tagK || !(e.dev >= 0 && a.rows[e.dev])) return;
     const v = normK(el.value), j = v ? a.rows.findIndex((r, k) => k !== e.dev && normK((r.f || {})[tagK]) === v) : -1;
-    if (j < 0) { el.dataset.was = el.value; return; }
+    const other = v && j < 0 ? siblings(d).find(y => y.rows.some(z => normK((z.f || {})[tagK]) === v)) : null;
+    if (j < 0 && !other) { el.dataset.was = el.value; return; }
     const typed = el.value.trim(), was = el.dataset.was || '';
     a.rows[e.dev].f[tagK] = was; el.value = was; touch(d);
     if ($('dupw')) $('dupw').outerHTML = dupNote(t, a, e.dev);
+    if (other) return dialog(`<h3>Tag ${esc(typed)} is already used</h3><p class="muted small">It is in ${esc(other.name)} of this visit. A tag is on one device only. Look at the tag in front of you again and type it.</p>
+      <div class="actions"><button class="btn pri" data-o="t">Type the tag</button></div>`, () => { const x = body.querySelector('input[data-f="' + tagK + '"]'); if (x) x.focus(); });
     dialog(`<h3>Tag ${esc(typed)} is already used</h3><p class="muted small">It is on device ${j + 1}: <b>${esc((a.rows[j].f || {})[tagK] || '')}</b>${(xs => xs.length ? ' · ' + esc(xs.join(' · ')) : '')(t.fields.slice(1, 4).map(f => String((a.rows[j].f || {})[f.k] || '').trim()).filter(Boolean))}.</p>
       <p class="muted small">A tag is on one device only. Look at the tag in front of you again and type it.</p>
       <div class="actions"><button class="btn pri" data-o="t">Type the tag</button><button class="btn" data-o="o">Open device ${j + 1}</button></div>`,
@@ -6811,7 +6853,7 @@ function wireEditor(d, t, pages) {
       return touch(d);
     }
     if (e.dev >= 0 && a.rows[e.dev]) {
-      const r = a.rows[e.dev]; if (el.dataset.f) { r.f[el.dataset.f] = el.value; if (t.fields[0] && el.dataset.f === t.fields[0].k && t.checks.length && $('dupw')) $('dupw').outerHTML = dupNote(t, a, e.dev); }
+      const r = a.rows[e.dev]; if (el.dataset.f) { r.f[el.dataset.f] = el.value; if (tagKey(t) && el.dataset.f === tagKey(t) && $('dupw')) $('dupw').outerHTML = dupNote(t, a, e.dev); }
       else if (el.hasAttribute('data-rr')) {
         const u = el.dataset.unit, v = el.value.trim();
         r.r = u && /^[\d.,\s\/+-]+$/.test(v) ? v + ' ' + u : el.value;
@@ -6928,7 +6970,7 @@ function sheetOf(d, t) {
     const o = { f, c, i: r.i }; if (rr) o.r = rr; if (ph.length) o.ph = ph; rows.push(who(o, r));
   }
   const header = {}; for (const [k] of hdrFor(t)) if ((d.header[k] || '').trim()) header[k] = d.header[k].trim();
-  return { sid: d.sid, key: t.key, label: d.label.trim(), tenure: d.tenure, header, answers: Object.assign({ items, plates, rows, facts }, partsOf(a.mats).length ? { mats: partsOf(a.mats) } : {}), remarks: (d.remarks || '').trim(), title: t.name + (d.label.trim() ? ' · ' + d.label.trim() : '') };
+  return { sid: d.sid, key: t.key, label: d.label.trim(), tenure: d.tenure, header, answers: Object.assign({ items, plates, rows, facts }, partsOf(a.mats).length ? { mats: partsOf(a.mats) } : {}, (a.gone || []).length ? { gone: a.gone.slice(-500) } : {}), remarks: (d.remarks || '').trim(), title: t.name + (d.label.trim() ? ' · ' + d.label.trim() : '') };
 }
 
 /** The photo's name at the office: the form, the item and what it shows (no ":" in a file name). */
@@ -6943,8 +6985,9 @@ async function sendChecklist(d, t, st) {
   const sheet = sheetOf(d, t), s = stats(t, sheet.answers);
   const anyPh = Object.values(sheet.answers.items).some(x => x.ph);
   if (t.kind === 'devices' ? !sheet.answers.rows.length : !s.done && !anyPh) return toast(t.kind === 'devices' ? 'Add at least one device' : 'Answer at least one item', true);
-  if (st === 'done' && Object.keys(dupTags(t, d.answers)).length) return toast('A tag is on more than one device: fix it first', true);
-  if (st === 'done' && emptyOf(t, d.answers).n) return toast('Some answers are still empty: fill them (Pass, Fail or N/A), or press Not yet', true);
+  if (st === 'done' && (Object.keys(dupTags(t, d.answers)).length || crossTags(d, t).length)) return toast('A tag is on more than one device: fix it first', true);
+  if (st === 'done' && emptyOf(t, d.answers, d).tags) return toast('A tag is missing: type it first', true);
+  if (st === 'done' && emptyOf(t, d.answers, d).n) return toast('Some answers are still empty: fill them (Pass, Fail or N/A), or press Not yet', true);
   document.querySelectorAll('#eDone,#eLater').forEach(b => { b.disabled = true; });
   try {
     // the photos taken on its items and devices go in the same WhatsApp file, before it
