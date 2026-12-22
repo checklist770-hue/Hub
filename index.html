@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.24';
+const VERSION = '0.41.25';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5867,17 +5867,57 @@ async function siteData(p) {
 }
 /** The link of a visit: the names of its technicians (each picks his own when he opens it), the contract with that visit only,
  *  the team code and the forms' references. One link for the whole team of the visit (their WhatsApp group). */
-async function siteLink(techs, c, v, empty) {
+async function siteLink(techs, c, v, empty, withFile) {
   const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
   const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
   const base = location.href.split('#')[0];
+  // v0.41.24: a visit too big for a link: a short link + the visit file (WhatsApp document, no length limit) with what the
+  // empty link leaves out (the devices of last time, what was done on this visit). Nothing is cut.
+  let file = null;
+  if (withFile) {
+    const id = uid('vf'), ck = (one.visits[0].ck || []).filter(x => x.a || x.h).map(x => ({ id: x.id, k: x.k, l: x.l, a: x.a, h: x.h }));
+    const name = vfName(one, v);
+    file = { name, text: JSON.stringify({ sitehub: 'visit', v: 1, id, pn: one.pn, visit: v.no, site: one.name, at: p.at, pre: one.pre || null, ck }) };
+    p.vf = { id, n: name, pre: (one.pre || []).length, ck: ck.length };
+    empty = true;
+  }
   // v0.41.15: nothing is cut on its own (a device without its make or name would go into the report like that):
   // too big = the office is asked; "empty" = no devices of last time and no answers of this visit, all whole or nothing.
   // The open defects and which checklists Site Hub already has stay (small).
   if (empty) { delete one.pre; (one.visits[0].ck || []).forEach(x => { delete x.a; delete x.h; }); }
   const data = await siteData(p), size = base.length + data.length + 4;
   if (size > LINK_MAX) return { link: '', size, cut: empty ? 'all' : 'big' };
-  return { link: base + '#a=' + data, size, cut: empty ? 'empty' : '' };
+  return { link: base + '#a=' + data, size, cut: file ? 'file' : empty ? 'empty' : '', file };
+}
+function vfName(c, v) {
+  const safe = (t, n) => String(t || '').replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, n).trim();
+  const no = safe(v.no, 10), vt = /^\d+$/.test(no) ? 'V' + no.padStart(2, '0') : 'V' + no;
+  return ['SiteHub visit', safe(c.name, 40), c.pn ? 'P' + safe(pnKey(c.pn), 20) : '', vt].filter(Boolean).join(' - ') + '.txt';
+}
+/** The technician opens the visit file the office sent with his short link: it must be the file of that link. */
+async function takeVisitFile(f) {
+  const vf = S.list && S.list.vf; if (!f || !vf) return;
+  const txt = () => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(f); });
+  let x = null; try { x = JSON.parse(await txt()); } catch (e) { }
+  if (!x || x.sitehub !== 'visit') return toast('This is not a visit file. Pick ' + vf.n, true);
+  const c0 = S.list.contracts[0], v0 = c0.visits[0];
+  if (pnKey(x.pn) !== pnKey(c0.pn) || String(x.visit) !== String(v0.no)) return toast(`This file is for ${x.site || 'another site'} · visit #${x.visit}, not your visit. Pick ${vf.n}`, true);
+  if (x.id !== vf.id) return toast('This is another file of this visit (older or newer than your link). Pick ' + vf.n + ' sent with your link', true);
+  if (x.pre) c0.pre = x.pre;
+  for (const k of x.ck || []) { const t = (v0.ck || []).find(y => (k.id != null && y.id === k.id) || (k.id == null && y.k === k.k && (y.l || '') === (k.l || ''))); if (t) { if (k.a) t.a = k.a; if (k.h) t.h = k.h; } }
+  S.list.vfDone = nowIso(); keep('list', S.list);
+  S.contract = S.list.contracts[0]; S.visit = S.contract.visits[0];
+  toast(`Visit file opened: ${(x.pre || []).length} checklist(s) of last time, ${(x.ck || []).length} with work of this visit`);
+  draw();
+}
+const vfWaits = () => !!(S.list && S.list.site && S.list.vf && !S.list.vfDone);
+const vfHtml = () => vfWaits() ? `<div class="card" id="vfCard" style="border-color:#fcd34d;background:#fffbeb"><b>Your visit has a file: ${esc(S.list.vf.n)}</b>
+    <p class="muted small" style="margin:6px 0 10px">It came in WhatsApp with your link: the devices of last time and what was done on this visit. Download it there (tap it once), then open it here <b>before you start</b>. iPhone: in WhatsApp, Share → Save to Files.</p>
+    <button class="btn pri big" id="vfOpen">Open the visit file</button><input type="file" id="vfIn" accept=".txt,text/plain,application/json" hidden></div>` : '';
+function wireVf() {
+  const b = $('vfOpen'), i = $('vfIn'); if (!b || !i) return;
+  b.onclick = () => { i.value = ''; i.click(); };
+  i.onchange = () => takeVisitFile(i.files && i.files[0]);
 }
 async function readSite(text) {
   const m = /#a=([01])\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
@@ -5896,7 +5936,7 @@ async function takeSite(text) {
   if (!p) { toast('This is not a site link. Ask the supervisor to send it again.', true); return false; }
   // v0.39.3: the office's phone opening a link (to try it) keeps its list aside: "Back to the office list" brings it back
   if (S.list && !S.list.site && S.list.v >= LIST_V && S.list.sealed) { keep('office', { list: S.list, name: S.name }); }
-  S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c] };
+  S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c], vf: p.vf && p.vf.id ? p.vf : null };
   keep('list', S.list);
   S.contract = p.c; S.visit = p.c.visits[0]; S.paste = false;
   await reloadBox();
@@ -5952,8 +5992,14 @@ async function sendSite() {
   if (r.cut === 'big') {
     const k = n => Math.round(n / 1000) + 'k';
     return dialog(`<h3>This visit is too big for one link</h3><p class="muted small">It needs ${k(r.size)} letters; a WhatsApp message holds ${k(LINK_MAX)}. Nothing is cut out of it on its own.</p>
+      <button class="opt" data-o="f">Send a short link + the visit file<small>Nothing is cut: the devices of last time and what was done go in a file, sent with the link on WhatsApp. He opens the link, then the file.</small></button>
       <button class="opt" data-o="e">Send it empty<small>His checklists start empty: no devices of last time, and not what was done on this visit. The open defects stay. Tell him what is left.</small></button>
       <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, async b => {
+      if (b.dataset.o === 'f') {
+        const f = await siteLink(ts, c, v, true, true);
+        if (!f.link) return toast('This site is too big for a link, even short.', true);
+        return shareSite(ts, c, v, f);
+      }
       if (b.dataset.o !== 'e') return;
       const e = await siteLink(ts, c, v, true);
       if (!e.link) return toast('This site is too big for a link, even empty.', true);
@@ -5964,8 +6010,20 @@ async function sendSite() {
   shareSite(ts, c, v, r);
 }
 async function shareSite(ts, c, v, r) {
-  const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`;
-  S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link };
+  const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`
+    + (r.file ? `\nThen open the visit file ${r.file.name} (sent with this link): tap it in WhatsApp to download it, then press Open the visit file in Site Hub.` : '');
+  S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link, file: r.file ? r.file.name : '' };
+  if (r.file) {
+    // the file and the link in one WhatsApp message (the link is the file's caption); a phone that can not: the file to
+    // Downloads (attach it in WhatsApp) and the message as before
+    let file = null; try { file = new File([r.file.text], r.file.name, { type: 'text/plain' }); } catch (e) { }
+    let can = false; try { can = !!(file && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { }
+    if (can) { try { await navigator.share({ files: [file], text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([r.file.text], { type: 'text/plain' }));
+    a.href = url; a.download = r.file.name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    toast('The visit file is in Downloads: attach it in WhatsApp (📎 → Document) with the link');
+  }
   if (navigator.share) { try { await navigator.share({ text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
   window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); draw();
 }
@@ -6112,8 +6170,8 @@ const SCREENS = {
     return {
       title: 'Step 3: Checklists', sub: vName() + (c.name && !c.manual ? ' · ' + c.name : ''), back: isSite() ? 'home' : c.manual ? 'contract' : 'visit',
       html: `${S.flash ? `<div class="card ok-card"><div class="big">${SVG.ok}</div><b>${esc(S.flash)}</b><p class="muted small" style="margin:6px 0 0">Carry on with the next checklist. When the visit is done, press <b>Send</b> at the top.</p></div>` : ''}
-        ${checksHtml()}`,
-      wire: () => { S.flash = null; const fl = $('formList'); if (fl) fl.onclick = e => { const b = e.target.closest('[data-key]'); if (b) openForm(b.dataset.key); }; },
+        ${vfHtml()}${checksHtml()}`,
+      wire: () => { S.flash = null; wireVf(); const fl = $('formList'); if (fl) fl.onclick = e => { const b = e.target.closest('[data-key]'); if (b) openForm(b.dataset.key); }; },
     };
   },
 
@@ -6124,7 +6182,7 @@ const SCREENS = {
     const l = a.last;
     return {
       title: 'Send a visit to its team', sub: 'They see only this site', back: 'home',
-      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'empty' ? '<p class="small warn">Sent empty (the visit was too big for one link): his checklists start empty. <b>Tell him what is left</b>, so nothing is checked twice.</p>' : ''}
+      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'empty' ? '<p class="small warn">Sent empty (the visit was too big for one link): his checklists start empty. <b>Tell him what is left</b>, so nothing is checked twice.</p>' : l.cut === 'file' ? `<p class="small warn">Sent as a short link + the visit file <b>${esc(l.file)}</b>. Check that the file went in the WhatsApp chat too; he opens the link, then the file.</p>` : ''}
           <div class="actions"><button class="btn sm" id="aCopy">Copy the link</button></div></div>` : ''}
         <div class="card"><b>1. Technicians of this visit</b> <span class="muted small">(one or more)</span>
           <div class="techs" id="aTechs">${S.techs.map(t => `<span class="tech ${a.techs.includes(t) ? 'on' : ''}"><button class="btn sm ${a.techs.includes(t) ? 'pri' : ''}" data-tech="${esc(t)}">${esc(t)}</button><button class="btn sm ghost" data-techx="${esc(t)}" aria-label="Remove ${esc(t)}">${SVG.x}</button></span>`).join('') || '<p class="muted small">No names yet: add your technicians once, they are kept on this phone.</p>'}</div>
@@ -6262,8 +6320,11 @@ function checksHtml() {
 }
 
 /** The form tapped: a draft of it on this visit, or a new one (from the contract's last one of this form, by its name). */
-function openForm(key) {
+function openForm(key, noVf) {
   const t = form(key); if (!t) return;
+  if (vfWaits() && !noVf) return dialog(`<h3>Open the visit file first</h3><p class="muted small">${esc(S.list.vf.n)} came with your link: the devices of last time and what was done on this visit. Without it this checklist starts empty.</p>
+      <div class="actions col"><button class="btn pri" data-o="f">Open the visit file</button><button class="btn" data-o="s">Start without it</button><button class="btn" data-o="x">Cancel</button></div>`,
+    b => { if (b.dataset.o === 'f') { const i = $('vfIn'); if (i) { i.value = ''; i.click(); } } else if (b.dataset.o === 's') openForm(key, true); });
   const mine = visitDrafts().filter(d => d.key === key);
   const pre = (S.contract.pre || []).filter(p => p.k === key);
   const opts = mine.map(d => ({ t: 'Continue ' + (d.label ? '"' + d.label + '"' : 'this one'), s: draftState(d), go: () => openDraft(d.sid, 'forms') }));
@@ -6575,7 +6636,7 @@ function startHtml(t, d) {
       : d.sentAt ? `<div class="note">You finished it on ${esc(day(d.sentAt))}.${where} If you change it, press Finished again: the office gets the new one.</div>` : ''}
     ${S.edit && S.edit.od && S.edit.od.length ? `<div class="warn odw">${S.edit.od.length} defect(s) from earlier visits are still open on this checklist. They are marked on their checks: check each one again (Pass = fixed now, Fail = still there).</div>` : ''}
     ${twin && !d.sentAt && (twin.st !== 'progress' || !twin.a) ? (twin.a && d.ckid === twin.id ? `<div class="note">Site Hub has this checklist finished${twin.s ? ' (' + esc(twin.s) + ')' : ''}. What was done is filled${t.kind === 'devices' ? ' and those devices are under Done' : ''}: <b>do only what is left</b>. When you send it, Site Hub adds yours to it.</div>`
-      : !twin.a ? `<div class="warn">Site Hub has this checklist ${twin.st === 'progress' ? 'in progress' : 'finished'}${twin.s ? ' (' + esc(twin.s) + ')' : ''}, but your link came without it (the visit was too big), so it is not filled here. <b>Ask the office what is left before you start</b>, so nothing is checked twice.</div>`
+      : !twin.a ? `<div class="warn">Site Hub has this checklist ${twin.st === 'progress' ? 'in progress' : 'finished'}${twin.s ? ' (' + esc(twin.s) + ')' : ''}, but ${vfWaits() ? 'it is in the visit file you have not opened yet' : 'your link came without it (the visit was too big)'}, so it is not filled here. <b>Ask the office what is left before you start</b>, so nothing is checked twice.</div>`
       : `<div class="warn">This visit already has this checklist${twin.l ? ' "' + esc(twin.l) + '"' : ''} in Site Hub. ${t.kind === 'devices' && !d.label ? 'When this one comes in, Site Hub asks the office to replace it or keep both.' : 'If this one is another equipment, type its own tag below (EQUIPMENT TAG NO.): Site Hub keeps both.'}</div>`) : ''}
     <div class="hero"><div class="hico">${SVG.fire}</div><div class="sp"><h2>${esc(niceName(t.name))}</h2><p>Planned Preventive Maintenance</p>
       ${refOf(t) ? `<p class="muted small docno">${esc(t.title)} · Doc. No <span class="n">${esc(refOf(t))}</span></p>` : ''}</div></div>
