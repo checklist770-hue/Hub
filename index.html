@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.28';
+const VERSION = '0.41.30';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -6226,7 +6226,7 @@ const SCREENS = {
     html: mineHtml(),
     wire: () => {
       const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-      on('zipGo', () => makeFile(false)); on('zipAgain', () => makeFile(!!(S.lastZip && S.lastZip.txt))); on('zipTxt', () => makeFile(true)); on('zipSent', zipSent); on('sendAgain', sendAgain); on('sHome', () => { S.contract = null; S.visit = null; go('home'); });
+      on('zipGo', () => makeFile(false)); on('zipAgain', () => makeFile(!!(S.lastZip && S.lastZip.txt))); on('zipTxt', () => makeFile(true)); on('zipSent', zipSent); on('sendAgain', sendAgain); on('sendUnconf', sendUnconf); on('sHome', () => { S.contract = null; S.visit = null; go('home'); });
       ['mineList', 'mineList2', 'mineList3'].forEach(id => on(id, e => { const b = e.target.closest('[data-rm]'); if (b) removeMine(b.dataset.rm); const o = e.target.closest('[data-sid]'); if (o) openDraft(o.dataset.sid, 'send'); }));
     },
   }),
@@ -7057,7 +7057,11 @@ async function sendChecklist(d, t, st) {
     for (const [k, x] of Object.entries(sheet.answers.items)) for (const id of x.ph || []) used.set(id, { item: k });
     sheet.answers.rows.forEach((r, i) => { for (const id of r.ph || []) used.set(id, { row: i }); });
     for (const p of Object.values(S.pics)) {
-      if (p.sid !== d.sid || p.state !== 'draft') continue;
+      if (p.sid !== d.sid) continue;
+      // v0.41.30: a photo of this checklist sent in an earlier file the office has not confirmed goes again with it
+      // (the file never reached the office: the checklist came, its photos not); the office takes each once
+      const again = p.state === 'sent' && !p.got && p.data && used.has(p.id);
+      if (p.state !== 'draft' && !again) continue;
       const u = used.get(p.id);
       if (!u) { await Box.del(p.id); delete S.pics[p.id]; continue; }
       await boxPhoto({ pn: d.pn, cid: d.cid, visit: d.visit, note: picNote(t, sheet, u, p), by: p.by || S.name, at: p.at, id: p.id, data: p.data, ck: d.sid, key: t.key, item: u.item, row: u.row });
@@ -7085,6 +7089,8 @@ function mineHtml() {
   const listAt = (S.list && S.list.madeAt) || '';
   const notGot = sent.filter(x => !x.got && (x.data || x.body) && S.list && S.list.got && listAt > (x.sentAt || ''));
   const atOffice = sent.filter(x => x.got).length;
+  // v0.41.29: "sent" pressed but the file never went: what the office has not confirmed can be sent again (kept 14 days)
+  const unconf = sent.filter(x => !x.got && (x.data || x.body));
   const row = x => x.state === 'draft' ? '' : `<div class="row"><span class="ic">${x.kind === 'photo' ? SVG.cam : SVG.list}</span><div class="t">
       <b>${esc(x.kind === 'photo' ? x.note || 'Photo' : x.note || x.key)}</b>
       <span class="small muted">${esc(pnShow(x.pn))} · visit #${esc(x.visit)} · <span class="n">${esc(String(x.state === 'sent' ? x.sentAt : x.savedAt).slice(0, 16).replace('T', ' '))}</span></span></div>
@@ -7094,9 +7100,10 @@ function mineHtml() {
   return `<div class="card zipbox">
     ${waiting ? `<div class="big">${SVG.ok}</div><h2 style="justify-content:center">Did you send the file on WhatsApp?</h2>
       <p class="small"><b class="n">${esc(z.name)}</b></p>
+      <p class="warn small" style="text-align:start">Nothing goes to the office by itself: the file goes only when <b>you</b> send it in the office chat in WhatsApp and see it there.</p>
       <p class="muted">${S.shared ? 'Pick the office chat in WhatsApp and send it.' : 'The file is in Downloads.'}</p>
       ${S.shared ? '' : `<ol class="steps"><li>Open WhatsApp → the office chat</li><li>📎 → Document</li><li>Pick the file ${esc(z.name)} and send it</li></ol>`}
-      <div class="actions col"><button class="btn pri big" id="zipSent">Yes, it is sent ✓</button><button class="btn" id="zipAgain">Make the file again</button>
+      <div class="actions col"><button class="btn pri big" id="zipSent">Yes, I sent it in WhatsApp ✓</button><button class="btn" id="zipAgain">Make the file again</button>
         ${navigator.share && !z.txt ? '<button class="btn" id="zipTxt">Send straight to WhatsApp</button>' : ''}</div>`
     : rd.length ? `<h2 style="justify-content:center">Ready for the office</h2><p><b class="n">${ph}</b> photos · <b class="n">${ck}</b> checklists</p>
       <div class="actions col"><button class="btn pri big" id="zipGo">${SVG.send}Make the WhatsApp file</button>
@@ -7113,7 +7120,8 @@ function mineHtml() {
   ${rd.length ? `<details class="card"><summary class="sum">What is in the file (${rd.length})</summary><div id="mineList2">${rd.map(row).join('')}</div></details>` : ''}
   ${notGot.length && !waiting ? `<div class="warn" id="notGot">${notGot.length} sent ${notGot.length === 1 ? 'thing is' : 'things are'} not at the office in the list of ${esc(day(listAt))}. Maybe the file did not reach them.
       <div class="actions"><button class="btn sm" id="sendAgain">Send ${notGot.length === 1 ? 'it' : 'them'} again</button></div></div>` : ''}
-  ${sent.length ? `<details class="card"><summary class="sum">Sent (last 30 days)${atOffice ? ` · ${atOffice} at the office ✓` : ''}</summary>${sent.slice(0, 50).map(row).join('')}</details>` : ''}`;
+  ${sent.length ? `<details class="card" id="sentBox"><summary class="sum">Sent (last 30 days)${atOffice ? ` · ${atOffice} at the office ✓` : ''}</summary>${sent.slice(0, 50).map(row).join('')}
+      ${unconf.length && !waiting ? `<p class="muted small" style="margin:10px 0 6px">The office did not get one? (pressed "sent" but the file did not go)</p><button class="btn" id="sendUnconf">Send again: ${unconf.length} not confirmed by the office</button>` : ''}</details>` : ''}`;
 }
 
 async function loadMine() { await reloadBox(); if (S.screen === 'send' && !S.edit) draw(); }
@@ -7189,6 +7197,17 @@ async function sendAgain() {
   draw();
 }
 
+function sendUnconf() {
+  const xs = (S.box || []).filter(x => x.state === 'sent' && !x.got && (x.data || x.body));
+  if (!xs.length) return toast('Nothing to send again', true);
+  dialog(`<h3>Send again?</h3><p class="muted small">${xs.length} sent ${xs.length === 1 ? 'thing is' : 'things are'} not confirmed by the office. They go in a new WhatsApp file. If the office has them already, Site Hub takes each one once (nothing comes twice).</p>
+    <div class="actions"><button class="btn pri" data-o="y">Make them ready again</button><button class="btn" data-o="x">No</button></div>`, async b => {
+    if (b.dataset.o !== 'y') return;
+    for (const x of xs) { x.state = 'ready'; x.again = true; await Box.put(x); }
+    await reloadBox(); toast(`${xs.length} ready again: make the WhatsApp file and send it in the office chat`); draw();
+  });
+}
+
 /** The technician says the zip went: those items are "Sent"; their data stays on the phone until the office has them
  *  (v0.37: the office's next list says so), or 14 days. */
 async function zipSent() {
@@ -7197,7 +7216,7 @@ async function zipSent() {
   for (const x of S.box || []) if (z.ids.includes(x.id) && x.state === 'ready') { x.state = 'sent'; x.sentAt = at; x.zip = z.name; await Box.put(x); }
   S.lastZip = null; keep('lastZip', null);
   await reloadBox();
-  toast('Done ✓ The office has it.');
+  toast('Marked as sent ✓ If the office did not get it: Sent → Send again');
   draw();
 }
 

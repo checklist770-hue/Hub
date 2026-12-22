@@ -1,5 +1,5 @@
 // Site Hub phone page: keeps the page on the phone so it opens with no internet. Only the page itself, never the data.
-const CACHE = 'sitehub-phone-0.41.28';
+const CACHE = 'sitehub-phone-0.41.30';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
