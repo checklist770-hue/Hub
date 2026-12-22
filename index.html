@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.25';
+const VERSION = '0.41.27';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5858,37 +5858,6 @@ async function packBytes(bytes, Stream) {
 }
 const b64u = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = t => { const b = atob(t.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
-const LINK_MAX = 60000;     // a WhatsApp message holds 65536 letters
-
-async function siteData(p) {
-  const json = utf8(JSON.stringify(p));
-  if (typeof CompressionStream === 'function') { try { return '1.' + b64u(await packBytes(json, CompressionStream)); } catch (e) { } }
-  return '0.' + b64u(json);
-}
-/** The link of a visit: the names of its technicians (each picks his own when he opens it), the contract with that visit only,
- *  the team code and the forms' references. One link for the whole team of the visit (their WhatsApp group). */
-async function siteLink(techs, c, v, empty, withFile) {
-  const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
-  const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
-  const base = location.href.split('#')[0];
-  // v0.41.24: a visit too big for a link: a short link + the visit file (WhatsApp document, no length limit) with what the
-  // empty link leaves out (the devices of last time, what was done on this visit). Nothing is cut.
-  let file = null;
-  if (withFile) {
-    const id = uid('vf'), ck = (one.visits[0].ck || []).filter(x => x.a || x.h).map(x => ({ id: x.id, k: x.k, l: x.l, a: x.a, h: x.h }));
-    const name = vfName(one, v);
-    file = { name, text: JSON.stringify({ sitehub: 'visit', v: 1, id, pn: one.pn, visit: v.no, site: one.name, at: p.at, pre: one.pre || null, ck }) };
-    p.vf = { id, n: name, pre: (one.pre || []).length, ck: ck.length };
-    empty = true;
-  }
-  // v0.41.15: nothing is cut on its own (a device without its make or name would go into the report like that):
-  // too big = the office is asked; "empty" = no devices of last time and no answers of this visit, all whole or nothing.
-  // The open defects and which checklists Site Hub already has stay (small).
-  if (empty) { delete one.pre; (one.visits[0].ck || []).forEach(x => { delete x.a; delete x.h; }); }
-  const data = await siteData(p), size = base.length + data.length + 4;
-  if (size > LINK_MAX) return { link: '', size, cut: empty ? 'all' : 'big' };
-  return { link: base + '#a=' + data, size, cut: file ? 'file' : empty ? 'empty' : '', file };
-}
 function vfName(c, v) {
   const safe = (t, n) => String(t || '').replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, n).trim();
   const no = safe(v.no, 10), vt = /^\d+$/.test(no) ? 'V' + no.padStart(2, '0') : 'V' + no;
@@ -5919,21 +5888,38 @@ function wireVf() {
   b.onclick = () => { i.value = ''; i.click(); };
   i.onchange = () => takeVisitFile(i.files && i.files[0]);
 }
+function okSite(p) {
+  if (p && p.n && !p.ns) p.ns = [p.n];
+  if (p && Array.isArray(p.ns)) p.ns = p.ns.map(x => String(x || '').trim().slice(0, 30)).filter(Boolean);
+  return !!(p && p.v === 1 && p.ns && p.ns.length && p.c && Array.isArray(p.c.visits) && p.c.visits.length === 1);
+}
 async function readSite(text) {
-  const m = /#a=([01])\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
+  const m = /#a=([01])\.([A-Za-z0-9_-]+)(~(\d+))?/.exec(text || ''); if (!m) return null;
+  if (m[4] && +m[4] !== m[2].length) return { cut: m[2].length, of: +m[4] };
   try {
     let u = unb64u(m[2]);
     if (m[1] === '1') { if (typeof DecompressionStream !== 'function') return null; u = await packBytes(u, DecompressionStream); }
     const p = JSON.parse(new TextDecoder().decode(u));
     if (p && p.n && !p.ns) p.ns = [p.n];
     if (p && Array.isArray(p.ns)) p.ns = p.ns.map(x => String(x || '').trim().slice(0, 30)).filter(Boolean);
-    return p && p.v === 1 && p.ns && p.ns.length && p.c && Array.isArray(p.c.visits) && p.c.visits.length === 1 ? p : null;
+    return okSite(p) ? p : null;
   } catch (e) { return null; }
 }
 /** A site link opened (or pasted): the phone becomes this technician's, on this visit only. */
 async function takeSite(text) {
   const p = await readSite(text);
-  if (!p) { toast('This is not a site link. Ask the supervisor to send it again.', true); return false; }
+  if (!p || p.cut != null) {
+    const got = (/#a=[01]\.([A-Za-z0-9_-]*)/.exec(text || '') || [, ''])[1].length;
+    const k = n => n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
+    if (!got) toast('This is not a site link. Ask the supervisor to send it again.', true);
+    else dialog(`<h3>The link did not come whole</h3><p class="muted small">${p && p.cut != null ? `Only ${k(p.cut)} of its ${k(p.of)} letters came.` : `${k(got)} letters came, and they do not open a site: the end is missing or broken.`}</p>
+      <ol class="steps"><li>In WhatsApp, press <b>Read more</b> under the message first, then tap the link.</li><li>Or hold the link → Copy, then press <b>Paste the link</b> below.</li><li>Still not: ask the supervisor to send it again (a big visit: as a short link + the visit file).</li></ol>
+      <div class="actions"><button class="btn pri" data-o="p">Paste the link</button><button class="btn" data-o="x">Close</button></div>`, b => { if (b.dataset.o === 'p') pasteSite(); });
+    return false;
+  }
+  return applySite(p);
+}
+async function applySite(p) {
   // v0.39.3: the office's phone opening a link (to try it) keeps its list aside: "Back to the office list" brings it back
   if (S.list && !S.list.site && S.list.v >= LIST_V && S.list.sealed) { keep('office', { list: S.list, name: S.name }); }
   S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c], vf: p.vf && p.vf.id ? p.vf : null };
@@ -5983,53 +5969,56 @@ function dropTech(name) { S.techs = S.techs.filter(t => t !== name); keep('techs
 function pickTech(name) { const a = S.as; a.techs = a.techs.includes(name) ? a.techs.filter(t => t !== name) : a.techs.concat([name]); draw(); }
 
 const asSite = () => contracts().find(x => x.pn === S.as.pn && (S.as.cid == null || cidOf(x) === S.as.cid));
+/** v0.41.27: a visit goes to its team as ONE file (no link): WhatsApp cut long links. The file has all of it (the devices of
+ *  last time, what was done on this visit, the open defects); no size limit, nothing cut. The technician opens Site Hub and
+ *  presses Open the visit file. */
+async function siteFile(techs, c, v) {
+  const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
+  const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
+  return { name: vfName(one, v), text: JSON.stringify({ sitehub: 'site', v: 1, p }) };
+}
 async function sendSite() {
   const c = asSite(), v = c && c.visits.find(x => x.no === S.as.visit);
   const ts = S.techs.filter(t => S.as.techs.includes(t));
   if (!ts.length) return toast('Pick the technicians of this visit', true);
   if (!c || !v) return toast('Pick the site and the visit', true);
-  const r = await siteLink(ts, c, v);
-  if (r.cut === 'big') {
-    const k = n => Math.round(n / 1000) + 'k';
-    return dialog(`<h3>This visit is too big for one link</h3><p class="muted small">It needs ${k(r.size)} letters; a WhatsApp message holds ${k(LINK_MAX)}. Nothing is cut out of it on its own.</p>
-      <button class="opt" data-o="f">Send a short link + the visit file<small>Nothing is cut: the devices of last time and what was done go in a file, sent with the link on WhatsApp. He opens the link, then the file.</small></button>
-      <button class="opt" data-o="e">Send it empty<small>His checklists start empty: no devices of last time, and not what was done on this visit. The open defects stay. Tell him what is left.</small></button>
-      <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, async b => {
-      if (b.dataset.o === 'f') {
-        const f = await siteLink(ts, c, v, true, true);
-        if (!f.link) return toast('This site is too big for a link, even short.', true);
-        return shareSite(ts, c, v, f);
-      }
-      if (b.dataset.o !== 'e') return;
-      const e = await siteLink(ts, c, v, true);
-      if (!e.link) return toast('This site is too big for a link, even empty.', true);
-      shareSite(ts, c, v, e);
-    });
-  }
-  if (!r.link) return toast('This site is too big for a link.', true);
-  shareSite(ts, c, v, r);
+  const f = await siteFile(ts, c, v);
+  S.as.lastFile = f;
+  S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, file: f.name, size: f.text.length, msg: siteMsg(ts, c, v, f) };
+  shareSiteFile();
 }
-async function shareSite(ts, c, v, r) {
-  const msg = `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}\nOpen this link and pick your name (iPhone: copy it, then Paste my site in Site Hub):\n${r.link}`
-    + (r.file ? `\nThen open the visit file ${r.file.name} (sent with this link): tap it in WhatsApp to download it, then press Open the visit file in Site Hub.` : '');
-  S.as.last = { tech: ts.join(', '), site: c.name, visit: v.no, cut: r.cut, link: r.link, file: r.file ? r.file.name : '' };
-  if (r.file) {
-    // the file and the link in one WhatsApp message (the link is the file's caption); a phone that can not: the file to
-    // Downloads (attach it in WhatsApp) and the message as before
-    let file = null; try { file = new File([r.file.text], r.file.name, { type: 'text/plain' }); } catch (e) { }
-    let can = false; try { can = !!(file && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { }
-    if (can) { try { await navigator.share({ files: [file], text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
-    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([r.file.text], { type: 'text/plain' }));
-    a.href = url; a.download = r.file.name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 120000);
-    toast('The visit file is in Downloads: attach it in WhatsApp (📎 → Document) with the link');
-  }
-  if (navigator.share) { try { await navigator.share({ text: msg }); draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
-  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); draw();
+const siteMsg = (ts, c, v, f) => `${ts.join(', ')}: your site ${pnShow(c.pn)} · ${c.name} · visit #${v.no}${v.date ? ' (' + day(v.date) + ')' : ''}
+1. Tap the file ${f.name} once so it downloads.
+2. Open Site Hub ${location.href.split('#')[0]}
+3. Press Open the visit file, pick it, then your name.`;
+async function shareSiteFile() {
+  const l = S.as.last, f = S.as.lastFile; if (!l || !f) return;
+  let file = null; try { file = new File([f.text], f.name, { type: 'text/plain' }); } catch (e) { }
+  let can = false; try { can = !!(file && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { }
+  if (can) { try { await navigator.share({ files: [file], text: l.msg }); l.how = 'shared'; draw(); return; } catch (e) { if (e && e.name === 'AbortError') { draw(); return; } } }
+  // a phone that can not share a file: the file to Downloads (attach it in WhatsApp) and the message as before
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([f.text], { type: 'text/plain' }));
+  a.href = url; a.download = f.name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+  l.how = 'downloads';
+  if (navigator.share) { try { await navigator.share({ text: l.msg }); } catch (e) { } }
+  toast('The visit file is in Downloads: attach it in WhatsApp (📎 → Document)', true);
+  draw();
 }
-async function copySite() {
-  const l = S.as.last && S.as.last.link; if (!l) return;
-  try { await navigator.clipboard.writeText(l); toast('Link copied'); } catch (e) { toast('Could not copy: hold the link and copy it', true); }
+/** The technician opens the visit file (or the visit file of a short link, 0.41.25). */
+function pickSiteFile() {
+  let i = $('siteIn');
+  if (!i) { i = document.createElement('input'); i.type = 'file'; i.id = 'siteIn'; i.accept = '.txt,text/plain,application/json'; i.hidden = true; document.body.appendChild(i); }
+  i.onchange = () => { const f = i.files && i.files[0]; if (f) takeSiteFile(f); };
+  i.value = ''; i.click();
+}
+async function takeSiteFile(f) {
+  const txt = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = () => res(''); r.readAsText(f); });
+  let x = null; try { x = JSON.parse(txt); } catch (e) { }
+  if (x && x.sitehub === 'visit') return S.list && S.list.vf ? takeVisitFile(f) : toast('This file goes with its short link: open the link first', true);
+  const p = x && x.sitehub === 'site' ? x.p : null;
+  if (!okSite(p)) return toast(`This is not a visit file of Site Hub${/^SiteHub phone/i.test(f.name || '') ? ' (it is a file a phone sends to the office)' : ''}. Pick "SiteHub visit - ….txt" from WhatsApp.`, true);
+  return applySite(p);
 }
 
 function drawLogin() {
@@ -6037,13 +6026,13 @@ function drawLogin() {
   $('app').innerHTML = `<header><div class="bar"><div class="logo">${SVG.cam}</div><div><h1>Site Hub</h1><small>Visit photos and checklists</small></div></div></header>
   <main><div class="card" style="max-width:460px;margin:30px auto">
     <h2>Hello 👋</h2>
-    <p class="muted" style="margin-top:-4px"><b>Technician:</b> open the link of your site that the supervisor sent on WhatsApp. On an iPhone, copy the link and press:</p>
-    <div class="actions" style="justify-content:flex-start"><button class="btn pri" id="lPaste">Paste my site</button></div>
+    <p class="muted" style="margin-top:-4px"><b>Technician:</b> the supervisor sends your visit as a file on WhatsApp ("SiteHub visit - ….txt"). Tap it there once so it downloads, then press:</p>
+    <div class="actions" style="justify-content:flex-start"><button class="btn pri big" id="lFile">Open the visit file</button><button class="btn" id="lPaste">Paste a link</button></div>
     ${S.paste ? pasteHtml() : ''}
     <p class="muted" style="margin-top:18px"><b>Office / supervisor:</b> type your name. It goes on your photos and checklists. You type it only once on this phone.</p>
     <label class="field"><span>Your name</span><input id="lName" autocomplete="name" value="${esc(S.name)}" maxlength="30"></label>
     <div class="actions"><button class="btn big" id="lGo">Start</button></div></div></main>`;
-  $('lPaste').onclick = pasteSite; wirePaste();
+  $('lPaste').onclick = pasteSite; $('lFile').onclick = pickSiteFile; wirePaste();
   $('lGo').onclick = () => {
     const name = $('lName').value.trim();
     if (!name) return toast('Type your name', true);
@@ -6111,17 +6100,18 @@ const SCREENS = {
       title: 'Site Hub', sub: 'Hi ' + S.name,
       html: `        ${isSite() ? `<button class="choice pri" id="hSite">${SVG.list}<span><b>My site: ${esc(contracts()[0].name)}</b><small>${esc(pnShow(contracts()[0].pn))} · visit #${esc(contracts()[0].visits[0].no)} · sent by ${esc(S.list.madeBy || 'the office')} on ${esc(day(S.list.madeAt))}</small></span></button>`
           : S.list ? `<button class="choice pri" id="hStart">${SVG.cam}<span><b>Start a visit</b><small>Pick the contract and the visit, then fill the checklists (with their photos)</small></span></button>`
-          : `<div class="card"><b>Open the link of your site</b><p class="muted small" style="margin:4px 0 8px">The supervisor sends it on WhatsApp. On an iPhone, copy the link and press:</p><button class="btn pri" id="hPaste">Paste my site</button></div>`}
-        ${S.list && !isSite() ? `<button class="choice" id="hAssign">${SVG.send}<span><b>Send a visit to its team</b><small>Pick the technicians and the site: one WhatsApp link, each picks his name</small></span></button>` : ''}
+          : `<div class="card"><b>Open the visit file of your site</b><p class="muted small" style="margin:4px 0 8px">The supervisor sends it on WhatsApp ("SiteHub visit - ….txt"): tap it there once so it downloads, then press:</p><button class="btn pri big" id="hFile">Open the visit file</button>
+            <p class="muted small" style="margin:8px 0 0">An older link? <button class="link" id="hPaste">Paste it</button></p></div>`}
+        ${S.list && !isSite() ? `<button class="choice" id="hAssign">${SVG.send}<span><b>Send a visit to its team</b><small>Pick the technicians and the site: one WhatsApp file, each picks his name</small></span></button>` : ''}
         ${dr ? `<button class="choice" id="hDrafts">${SVG.list}<span><b>Continue a checklist</b><small>${dr} open · they go when you press Send</small></span></button>` : ''}
         ${isSite() ? `${load('office', null) ? `<button class="choice" id="hOffice">${SVG.left}<span><b>Back to the office list</b><small>This phone had the contract list before you opened a site link</small></span></button>` : ''}
-          <p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? Open his link${S.paste ? '' : ', or <button class="link" id="hPaste">Paste my site</button>'}. · <button class="link" id="hList">Load the list (office)</button></p>${S.paste ? pasteHtml() : ''}`
+          <p class="muted small" style="margin:18px 4px 0">A new site from the supervisor? <button class="link" id="hFile">Open the visit file</button>${S.paste ? '' : ' · <button class="link" id="hPaste">Paste a link</button>'} · <button class="link" id="hList">Load the list (office)</button></p>${S.paste ? pasteHtml() : ''}`
           : `<p class="muted small" style="margin:18px 4px 0">${S.list ? `Contract list from ${esc(day(S.list.madeAt) || '?')} · ${contracts().length} contracts.` : 'No contract list on this phone yet.'}
-          <button class="link" id="hList">${S.list ? 'Load a newer list' : 'Load the list (office)'}</button></p>${S.paste ? pasteHtml() : ''}`}
+          <button class="link" id="hList">${S.list ? 'Load a newer list' : 'Load the list (office)'}</button> · <button class="link" id="hFile">Try a visit file</button></p>${S.paste ? pasteHtml() : ''}`}
         <p class="muted small" style="margin:0 4px">The page works without internet. Everything stays on this phone until you send it.</p>`,
       wire: () => {
         const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-        on('hStart', () => go('contract')); on('hAssign', () => go('assign')); on('hPaste', pasteSite); wirePaste();
+        on('hStart', () => go('contract')); on('hAssign', () => go('assign')); on('hPaste', pasteSite); on('hFile', pickSiteFile); wirePaste();
         on('hOffice', backToOffice);
         on('hSite', () => { S.contract = contracts()[0]; S.visit = S.contract.visits[0]; go('what'); });
         const hd = $('hDrafts'); if (hd) hd.onclick = () => go('drafts');
@@ -6182,8 +6172,9 @@ const SCREENS = {
     const l = a.last;
     return {
       title: 'Send a visit to its team', sub: 'They see only this site', back: 'home',
-      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>${l.cut === 'empty' ? '<p class="small warn">Sent empty (the visit was too big for one link): his checklists start empty. <b>Tell him what is left</b>, so nothing is checked twice.</p>' : l.cut === 'file' ? `<p class="small warn">Sent as a short link + the visit file <b>${esc(l.file)}</b>. Check that the file went in the WhatsApp chat too; he opens the link, then the file.</p>` : ''}
-          <div class="actions"><button class="btn sm" id="aCopy">Copy the link</button></div></div>` : ''}
+      html: `${l ? `<div class="card ok-card"><b>${esc(l.tech)}: ${esc(l.site)} · visit #${esc(l.visit)}</b>
+          <p class="muted small" style="margin:4px 0 0">The visit file <b>${esc(l.file || '')}</b>${l.how === 'downloads' ? ' is in Downloads: attach it in the WhatsApp chat (📎 → Document) with the message' : ' went on WhatsApp'}. Each one taps it there, opens Site Hub, presses <b>Open the visit file</b>, then his name.</p>
+          <div class="actions"><button class="btn sm" id="aCopy">Send the file again</button></div></div>` : ''}
         <div class="card"><b>1. Technicians of this visit</b> <span class="muted small">(one or more)</span>
           <div class="techs" id="aTechs">${S.techs.map(t => `<span class="tech ${a.techs.includes(t) ? 'on' : ''}"><button class="btn sm ${a.techs.includes(t) ? 'pri' : ''}" data-tech="${esc(t)}">${esc(t)}</button><button class="btn sm ghost" data-techx="${esc(t)}" aria-label="Remove ${esc(t)}">${SVG.x}</button></span>`).join('') || '<p class="muted small">No names yet: add your technicians once, they are kept on this phone.</p>'}</div>
           <div style="display:flex;gap:8px;margin-top:8px"><input id="aName" class="ltr" maxlength="30" placeholder="New technician's name" style="flex:1"><button class="btn" id="aAdd">Add</button></div></div>
@@ -6195,7 +6186,7 @@ const SCREENS = {
       bar: bar('<span></span>', `<button class="btn pri big" id="aSend">${SVG.send}Send on WhatsApp</button>`),
       wire: () => {
         const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
-        on('aAdd', () => addTech($('aName').value)); on('aSend', sendSite); on('aCopy', copySite);
+        on('aAdd', () => addTech($('aName').value)); on('aSend', sendSite); on('aCopy', () => S.as.lastFile ? shareSiteFile() : toast('Send it first', true));
         on('aOther', () => { a.pn = ''; a.cid = null; a.visit = ''; draw(); });
         $('aTechs').onclick = e => { const b = e.target.closest('[data-tech]'), x = e.target.closest('[data-techx]'); if (b) pickTech(b.dataset.tech); if (x) dropTech(x.dataset.techx); };
         const al = $('aList'); if (al) al.onclick = e => { const b = e.target.closest('[data-apn]'); if (!b) return; const cc = contracts().find(x => x.pn === b.dataset.apn && String(cidOf(x) ?? '') === b.dataset.acid); if (!cc) return; a.pn = cc.pn; a.cid = cidOf(cc) ?? null; a.q = ''; const v = cc.visits.find(x => x.state === 'due') || cc.visits.find(x => x.state === 'late'); a.visit = v ? v.no : ''; draw(); };
