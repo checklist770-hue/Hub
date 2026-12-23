@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.30';
+const VERSION = '0.41.34';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -5713,7 +5713,8 @@ const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n+
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 const utf8 = s => new TextEncoder().encode(s);
 const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
-function makeZip(files) {
+function makeZip(files) { return new Blob(zipParts(files), { type: 'application/zip' }); }
+function zipParts(files) {
   const parts = [], cen = []; let off = 0;
   const d = new Date(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
   for (const f of files) {
@@ -5730,7 +5731,21 @@ function makeZip(files) {
   }
   const cs = cen.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
-  return new Blob(parts.concat(cen, [new Uint8Array(e.buffer)]), { type: 'application/zip' });
+  return parts.concat(cen, [new Uint8Array(e.buffer)]);
+}
+const joinBytes = xs => { const u = new Uint8Array(xs.reduce((a, x) => a + x.length, 0)); let o = 0; for (const x of xs) { u.set(x, o); o += x.length; } return u; };
+/** v0.41.32: the zip locked for the office PC (the steps of Site Hub's PhoneZipLock: ECDH P-256 → SHA-256 → AES-GCM). zk is the
+ *  office's public key: it locks and opens nothing, so the visit file that carries it does not open a zip. */
+async function lockZip(files, zk) {
+  const sub = window.crypto && window.crypto.subtle; if (!sub) throw new Error('nocrypto');
+  const to = unb64(zk), ec = { name: 'ECDH', namedCurve: 'P-256' };
+  const office = await sub.importKey('raw', to, ec, false, []), once = await sub.generateKey(ec, true, ['deriveBits']);
+  const p = new Uint8Array(await sub.exportKey('raw', once.publicKey)), iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const z = new Uint8Array(await sub.deriveBits({ name: 'ECDH', public: office }, once.privateKey, 256));
+  const key = await sub.importKey('raw', await sub.digest('SHA-256', joinBytes([z, p])), 'AES-GCM', false, ['encrypt']);
+  const head = joinBytes([utf8('SHZ1'), new Uint8Array(await sub.digest('SHA-256', to)).slice(0, 8), p, iv]);
+  const body = new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv, additionalData: head }, key, joinBytes(zipParts(files))));
+  return makeZip([{ name: 'SiteHub_phone_locked.bin', bytes: joinBytes([head, body]) }]);
 }
 
 // ----------------------------------------------------------- state
@@ -5933,7 +5948,7 @@ async function takeSite(text) {
 async function applySite(p) {
   // v0.39.3: the office's phone opening a link (to try it) keeps its list aside: "Back to the office list" brings it back
   if (S.list && !S.list.site && S.list.v >= LIST_V && S.list.sealed) { keep('office', { list: S.list, name: S.name }); }
-  S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, refs: p.refs, names: p.ns, contracts: [p.c], vf: p.vf && p.vf.id ? p.vf : null };
+  S.list = { v: 1, site: true, madeAt: p.at, madeBy: p.by, code: p.code, zk: p.zk, refs: p.refs, names: p.ns, contracts: [p.c], vf: p.vf && p.vf.id ? p.vf : null };
   keep('list', S.list);
   S.contract = p.c; S.visit = p.c.visits[0]; S.paste = false;
   await reloadBox();
@@ -5985,7 +6000,7 @@ const asSite = () => contracts().find(x => x.pn === S.as.pn && (S.as.cid == null
  *  presses Open the visit file. */
 async function siteFile(techs, c, v) {
   const one = JSON.parse(JSON.stringify(Object.assign({}, c, { visits: [v] })));
-  const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, refs: S.list.refs || null, c: one };
+  const p = { v: 1, ns: techs, by: S.name, at: nowIso(), code: S.list.code || null, zk: S.list.zk || undefined, refs: S.list.refs || null, c: one };
   return { name: vfName(one, v), text: JSON.stringify({ sitehub: 'site', v: 1, p }) };
 }
 async function sendSite() {
@@ -6261,7 +6276,7 @@ function shareTag(d) {
 }
 
 function manualHtml() {
-  return `<div class="card"><div style="display:flex;gap:10px"><label class="field" style="flex:2"><span>P#</span><input id="mPn" class="ltr n" maxlength="20" placeholder="47457"></label>
+  return `<div class="card"><div style="display:flex;gap:10px"><label class="field" style="flex:2"><span>P#</span><input id="mPn" class="ltr n" maxlength="20" placeholder="50457"></label>
     <label class="field" style="flex:1"><span>Visit number</span><input id="mV" class="ltr n" inputmode="numeric" maxlength="6"></label></div>
     <div class="actions"><button class="btn pri" id="mGo">Next</button></div></div>`;
 }
@@ -7104,12 +7119,12 @@ function mineHtml() {
       <p class="muted">${S.shared ? 'Pick the office chat in WhatsApp and send it.' : 'The file is in Downloads.'}</p>
       ${S.shared ? '' : `<ol class="steps"><li>Open WhatsApp → the office chat</li><li>📎 → Document</li><li>Pick the file ${esc(z.name)} and send it</li></ol>`}
       <div class="actions col"><button class="btn pri big" id="zipSent">Yes, I sent it in WhatsApp ✓</button><button class="btn" id="zipAgain">Make the file again</button>
-        ${navigator.share && !z.txt ? '<button class="btn" id="zipTxt">Send straight to WhatsApp</button>' : ''}</div>`
+        ${canTxt() && !z.txt ? '<button class="btn" id="zipTxt">Send straight to WhatsApp</button>' : ''}</div>`
     : rd.length ? `<h2 style="justify-content:center">Ready for the office</h2><p><b class="n">${ph}</b> photos · <b class="n">${ck}</b> checklists</p>
       <div class="actions col"><button class="btn pri big" id="zipGo">${SVG.send}Make the WhatsApp file</button>
-        ${navigator.share ? `<button class="btn big" id="zipTxt">${SVG.send}Send straight to WhatsApp</button>` : ''}</div>
+        ${canTxt() ? `<button class="btn big" id="zipTxt">${SVG.send}Send straight to WhatsApp</button>` : ''}</div>
       <p class="muted small">It makes one file (zip) with everything that is ready. You send it on WhatsApp to the office.</p>
-      ${navigator.share ? '<p class="muted small" id="txtNote">Send straight: the same file named .txt, so WhatsApp opens at once. Do not open or edit it: send it to the office as it is.</p>' : ''}`
+      ${canTxt() ? '<p class="muted small" id="txtNote">Send straight: the same locked file named .txt, so WhatsApp opens at once. Do not open or edit it: send it to the office as it is.</p>' : ''}`
     : `<div class="empty"><div class="big">${SVG.ok}</div>Nothing is waiting to send.<br><span class="small">Photos you save and checklists you send show here.</span></div>
       <div class="actions col"><button class="btn pri big" id="sHome">Back to start</button></div>`}</div>
   ${open.length ? `<div class="warn" id="notFin">${open.length} ${open.length === 1 ? 'checklist of this visit is' : 'checklists of this visit are'} not finished: ${open.length === 1 ? 'it stays' : 'they stay'} on this phone and ${open.length === 1 ? 'does' : 'do'} not go in the file. The finished ones go now; you or another technician can finish the rest.</div>
@@ -7133,7 +7148,7 @@ function removeMine(id) {
   });
 }
 
-/** v0.43: the zip is named after what is in it: "SiteHub phone - Demo Tower A - P#47457 - V01 - 2026-12-18 0930.zip".
+/** v0.43: the zip is named after what is in it: "SiteHub phone - Demo Tower A - P#50457 - V01 - 2026-12-18 0930.zip".
  *  Several visits of one site: "V01, V02"; several sites: "3 sites" and the technician. Always starts "SiteHub phone"
  *  (Site Hub takes it from Downloads by that), safe for a file name on Windows and Android, not too long. */
 function zipName(rd, when) {
@@ -7154,10 +7169,11 @@ function zipName(rd, when) {
 }
 
 /** One zip of everything that is ready: to WhatsApp (share), or into Downloads when the phone can not share a zip.
- *  v0.41.4: asTxt = the same bytes named .txt: Chrome on Android shares a .txt to WhatsApp, not a .zip. Site Hub takes it
- *  by what it is (a zip), not by its name. */
+ *  v0.41.4: asTxt = the same bytes named .txt: Chrome on Android shares a .txt to WhatsApp, not a .zip.
+ *  v0.41.34: only a locked one (decided by the office): with no key from the office it is a .zip. */
+const canTxt = () => !!(navigator.share && S.list && S.list.zk);
 async function makeFile(asTxt) {
-  asTxt = asTxt === true;
+  asTxt = asTxt === true && !!(S.list && S.list.zk);
   await reloadBox();
   const rd = ready(); if (!rd.length) return toast('Nothing is ready', true);
   const files = [];
@@ -7168,8 +7184,9 @@ async function makeFile(asTxt) {
   // v0.37: the team code of the office's list: Site Hub takes the zip by itself only with it
   files.push({ name: 'SiteHub_phone_info.json', bytes: utf8(JSON.stringify({ code: (S.list && S.list.code) || null, by: S.name, page: VERSION, made: nowIso() })) });
   const name = zipName(rd, new Date()).replace(/\.zip$/, asTxt ? '.txt' : '.zip');
-  const zip = makeZip(files), type = asTxt ? 'text/plain' : 'application/zip';
-  const blob = asTxt ? new Blob([zip], { type }) : zip;
+  let zip; try { zip = S.list && S.list.zk ? await lockZip(files, S.list.zk) : makeZip(files); }
+  catch (e) { return toast('The file could not be locked, so it was not made. Update the browser (Chrome or Safari) and try again: nothing is lost.', true); }
+  const type = asTxt ? 'text/plain' : 'application/zip', blob = asTxt ? new Blob([zip], { type }) : zip;
   S.lastZip = { name, ids: rd.map(x => x.id), at: nowIso(), size: blob.size, txt: asTxt }; keep('lastZip', S.lastZip);
   S.shared = false;
   let file = null; try { file = new File([blob], name, { type }); } catch (e) { }
