@@ -424,7 +424,7 @@ header.edh .pill{padding:6px 10px;font-size:14px}
 // technician makes one zip ("SiteHub phone - <site> - P<no> - V01 - <time>.zip") and sends it on WhatsApp to the office. Saved in Downloads on the
 // office PC, Site Hub takes it by itself. The list of contracts and visits comes the other way: SiteHub_phone_list.json, sent on
 // WhatsApp by the office and loaded here once. The 18 checklist forms are inside this page (FORMS, put in by build.js).
-const VERSION = '0.41.34';
+const VERSION = '0.41.36';
 const K = 'sh41.';
 const FORMS = phoneOrder({
  "version": 1,
@@ -6229,7 +6229,7 @@ const SCREENS = {
   // ---- checklists not finished, from home
   drafts: () => ({
     title: 'Continue a checklist', back: 'home',
-    html: drafts().length ? `<div class="card" id="mineList">${drafts().map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
+    html: drafts().length ? `<div class="card" id="mineList">${drafts().map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${eqTail(d)}</b>
         <span class="small muted">${esc(pnShow(d.pn))} · visit #${esc(d.visit)} · ${draftState(d)}</span></div><button class="btn sm pri" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>`
       : '<div class="card empty">No open checklists.</div>',
     wire: () => { const m = $('mineList'); if (m) m.onclick = e => { const o = e.target.closest('[data-sid]'); if (o) openDraft(o.dataset.sid, 'drafts'); }; },
@@ -6268,7 +6268,7 @@ function draftState(d) {
   return d.st === 'progress' ? 'In progress · not sent yet' : 'Not finished';
 }
 function shareTag(d) {
-  const sh = shareOf(d), lb = d.label ? ' · ' + esc(d.label) : '', pr = d.st === 'progress' ? ', in progress' : '';
+  const sh = shareOf(d), lb = eqTail(d), pr = d.st === 'progress' ? ', in progress' : '';
   if (sh.k === 'office') return `<span class="tag ok">At the office${pr}${lb}</span>`;
   if (sh.k === 'sent') return `<span class="tag go">Sent${pr}${lb}</span>`;
   if (sh.k === 'ready') return `<span class="tag wait">Not sent yet${pr}${lb}</span>`;
@@ -6327,16 +6327,46 @@ function visitDrafts() {
   return Object.values(S.drafts).filter(d => onSite(d, S.contract) && d.visit === S.visit.no);
 }
 
+const ckTail = x => eqTail({ key: x.k, label: x.l, header: x.h });
 function checksHtml() {
   const ck = (S.visit && S.visit.ck) || [], dr = visitDrafts();
   return `<p class="muted" style="margin:0 4px 10px">Pick the checklist to fill.</p>
     <div class="list" id="formList" style="max-height:none">${forms().map(t => {
       const here = ck.filter(x => x.k === t.key), mine = dr.filter(d => d.key === t.key);
-      const tags = here.map(x => x.st === 'progress' ? `<span class="tag wait">In progress${x.l ? ' · ' + esc(x.l) : ''}${x.s ? ' · ' + esc(x.s) : ''}</span>` : `<span class="tag ok">In Site Hub${x.l ? ' · ' + esc(x.l) : ''}</span>`)
+      const tags = here.map(x => x.st === 'progress' ? `<span class="tag wait">In progress${ckTail(x)}${x.s ? ' · ' + esc(x.s) : ''}</span>` : `<span class="tag ok">In Site Hub${ckTail(x)}</span>`)
+        .concat((() => { const q = t.kind === 'devices' ? null : eqLeft(t.key); return q && q.all.length > 1 ? [`<span class="tag">${q.left.length} of ${q.all.length} not started</span>`] : []; })())
         .concat((() => { const n = ((S.visit && S.visit.od) || []).filter(o => o.k === t.key).length; return n ? [`<span class="tag bad">${n} open from before</span>`] : []; })())
         .concat(mine.map(shareTag));
       return `<button class="form" data-key="${esc(t.key)}"><span class="no n">${esc(t.no)}</span><span class="sp"><b>${esc(t.name)}</b>${tags.length ? `<span class="tags">${tags.join('')}</span>` : ''}</span></button>`;
     }).join('')}</div>`;
+}
+
+// ---- v0.41.35: a form of one equipment (alarm valve, FM-200, pump ...) can be on a site many times: each is told by its tag
+const oneEq = k => { const t = form(k); return !!t && t.kind !== 'devices'; };
+const eqTail = d => { const x = [d.label, oneEq(d.key) ? (d.header || {}).tag : ''].filter(Boolean); return x.length ? ' · ' + esc(x.join(' · ')) : ''; };
+const lowS = x => String(x || '').trim().toLowerCase();
+/** An equipment of last time: its name, tag and place (kept in the sheet started from it, so a tag put right does not bring it back). */
+const preKey = p => [lowS(p.l), normK((p.h || {}).tag), normK((p.h || {}).location)].join('|');
+/** The equipment of last time that are not started on this visit yet. all: every one of this form. */
+function eqLeft(key) {
+  const all = ((S.contract && S.contract.pre) || []).filter(p => p.k === key), mine = visitDrafts().filter(d => d.key === key);
+  const offs = ((S.visit && S.visit.ck) || []).filter(x => x.k === key && x.a);
+  const used = [...mine.map(d => ({ l: d.label, g: normK((d.header || {}).tag), src: d.src })), ...offs.map(x => ({ l: x.l, g: normK((x.h || {}).tag) }))];
+  const srcs = new Set(used.map(u => u.src).filter(Boolean));
+  const left = all.filter(p => {
+    const k = preKey(p), l = lowS(p.l), g = normK((p.h || {}).tag); if (srcs.has(k)) return false;
+    const only = all.filter(y => lowS(y.l) === l).length === 1;
+    return !used.some(u => lowS(u.l) === l && !u.src && (u.g === g || (only && (!u.g || !g))) || lowS(u.l) === l && g && u.g === g);
+  });
+  const no = p => (p.h || {}).tag || p.l || '';
+  return { all, left: left.sort((a, b) => no(a).localeCompare(no(b), 'en', { numeric: true })) };
+}
+/** The office's checklist of an equipment on this visit: the same name and tag; with no tag on one side, only when it is the one there. */
+function eqOf(xs, d) {
+  const g = normK((d.header || {}).tag), same = xs.filter(x => lowS(x.l) === lowS(d.label));
+  if (!oneEq(d.key)) return same[0];
+  const hit = same.find(x => normK((x.h || {}).tag) === g); if (hit && (g || !d.fresh)) return hit;
+  return !d.fresh && same.length === 1 && (!g || !normK((same[0].h || {}).tag)) ? same[0] : undefined;
 }
 
 /** The form tapped: a draft of it on this visit, or a new one (from the contract's last one of this form, by its name). */
@@ -6346,9 +6376,10 @@ function openForm(key, noVf) {
       <div class="actions col"><button class="btn pri" data-o="f">Open the visit file</button><button class="btn" data-o="s">Start without it</button><button class="btn" data-o="x">Cancel</button></div>`,
     b => { if (b.dataset.o === 'f') { const i = $('vfIn'); if (i) { i.value = ''; i.click(); } } else if (b.dataset.o === 's') openForm(key, true); });
   const mine = visitDrafts().filter(d => d.key === key);
-  const pre = (S.contract.pre || []).filter(p => p.k === key);
-  const opts = mine.map(d => ({ t: 'Continue ' + (d.label ? '"' + d.label + '"' : 'this one'), s: draftState(d), go: () => openDraft(d.sid, 'forms') }));
-  const used = new Set(mine.map(d => (d.label || '').toLowerCase()));
+  const eq = eqLeft(key), one = t.kind !== 'devices', place = h => (h || {}).location ? h.location + ' · ' : '';
+  const nm = (l, h) => [l, one ? (h || {}).tag : ''].filter(Boolean).join(' · ');
+  // what is finished goes to the end: with several of one system the ones still to do are on top
+  const opts = mine.map(d => ({ t: 'Continue ' + (nm(d.label, d.header) ? '"' + nm(d.label, d.header) + '"' : 'this one'), s: (one ? place(d.header) : '') + draftState(d), end: one && d.sentAt && d.updAt <= d.sentAt && d.st !== 'progress', go: () => openDraft(d.sid, 'forms') }));
   // v0.41.14: a device form (extinguishers, hose reels ...) is ONE sheet a visit: the place of each device is its Location,
   // on the device's own page, so no "which building" question before it. Old named sheets still open (Continue only).
   // v0.41.15: what Site Hub has of this form on this visit with its answers, in progress OR finished (another technician
@@ -6361,11 +6392,12 @@ function openForm(key, noVf) {
   }
   // started on another day, or finished by another technician: the office's answers so far
   for (const x of offs) {
-    const l = (x.l || '').toLowerCase(); if (used.has(l)) continue; used.add(l);
-    opts.unshift({ t: 'Continue' + (x.l ? ' · ' + x.l : ''), s: x.st === 'progress' ? 'In progress: what was done before is filled' : 'Finished in Site Hub' + (x.s ? ' (' + x.s + ')' : '') + ': what was done is filled, do what is left', go: () => newDraft(t, x.l || '', x) });
+    if (mine.some(d => (d.ckid != null && d.ckid === x.id) || eqOf(offs, d) === x)) continue;
+    opts.unshift({ t: 'Continue' + (nm(x.l, x.h) ? ' · ' + nm(x.l, x.h) : ''), end: one && x.st !== 'progress', s: (one ? place(x.h) : '') + (x.st === 'progress' ? 'In progress: what was done before is filled' : 'Finished in Site Hub' + (x.s ? ' (' + x.s + ')' : '') + ': what was done is filled, do what is left'), go: () => newDraft(t, x.l || '', x) });
   }
-  if (t.kind !== 'devices') for (const p of pre) if (!used.has((p.l || '').toLowerCase())) opts.push({ t: 'New' + (p.l ? ' · ' + p.l : ''), s: 'Starts from last time on this contract', go: () => newDraft(t, p.l || '') });
-  if (t.kind !== 'devices' && (!pre.length || mine.length || used.size)) opts.push({ t: 'New', s: used.size ? 'Another one on the same visit (its own tag)' : 'Empty', go: () => newDraft(t, '') });
+  if (one) for (const p of eq.left) opts.push({ t: 'New' + (nm(p.l, p.h) ? ' · ' + nm(p.l, p.h) : ''), s: place(p.h) + 'Starts from last time on this contract', go: () => newDraft(t, p.l || '', null, false, p) });
+  if (one && (eq.all.length !== 1 || mine.length || offs.length)) opts.push({ t: 'New', s: opts.length ? 'Another one on the same visit (its own tag)' : 'Empty', go: () => newDraft(t, '', null, false, null) });
+  opts.sort((a, b) => (a.end ? 1 : 0) - (b.end ? 1 : 0));
   if (opts.length === 1) return opts[0].go();
   dialog(`<h3>${esc(t.name)}</h3>${opts.map((o, i) => `<button class="opt" data-o="${i}">${esc(o.t)}<small>${esc(o.s)}</small></button>`).join('')}
     <div class="actions"><button class="btn sm" data-o="x">Cancel</button></div>`, b => { if (b.dataset.o !== 'x') opts[+b.dataset.o].go(); });
@@ -6395,7 +6427,7 @@ function officeAnswers(a) {
 function officeCk(d) {
   const c = siteOf(d), v = c && c.visits.find(x => x.no === d.visit);
   const xs = ((v && v.ck) || []).filter(x => x.k === d.key && x.a);
-  return (d.ckid != null && xs.find(x => x.id === d.ckid)) || xs.find(x => (x.l || '').toLowerCase() === (d.label || '').trim().toLowerCase());
+  return (d.ckid != null && xs.find(x => x.id === d.ckid)) || eqOf(xs, d);
 }
 /** A checklist on this phone, opened again after a newer list came: what others did meanwhile fills its blanks. */
 function fillFromOffice(d) {
@@ -6445,15 +6477,19 @@ function preAll(t) {
   return { k: t.key, l: '', h: main.h, a: { plates, facts, rows } };
 }
 
-function newDraft(t, label, ck, all) {
+/** from: the equipment of last time it starts from (null = empty, a new equipment; undefined = look for it by the name). */
+function newDraft(t, label, ck, all, from) {
   const c = S.contract, v = S.visit;
-  const pre = all ? preAll(t) : (c.pre || []).find(p => p.k === t.key && (p.l || '').toLowerCase() === label.toLowerCase());
+  const named = (c.pre || []).filter(p => p.k === t.key && lowS(p.l) === lowS(label)), ckg = ck && normK((ck.h || {}).tag);
+  const pre = all ? preAll(t) : from !== undefined ? from : t.kind !== 'devices' && ckg ? named.find(p => normK((p.h || {}).tag) === ckg) : named[0];
   const header = Object.assign({}, (pre && pre.h) || {}, (ck && ck.h) || {});
   let answers = { items: {}, plates: Object.assign({}, (pre && pre.a && pre.a.plates) || {}), rows: [], facts: Object.assign({}, (pre && pre.a && pre.a.facts) || {}) };
   if (t.kind === 'devices') answers.rows = ((pre && pre.a && pre.a.rows) || []).filter(r => r.f && Object.keys(r.f).length).map(r => newRow(Object.assign({}, r.f)));
   if (ck) answers = officeAnswers(ck.a);
   const d = { sid: uid('s'), pn: c.pn, cid: cidOf(c), visit: v.no, cname: c.name, key: t.key, label, tenure: defTenure(t, c.pv, v.date), header, answers, remarks: '',
     updAt: nowIso(), sentAt: '', fromPre: !!pre || !!ck, st: ck && ck.st === 'progress' ? 'progress' : '', office: ck && S.list ? S.list.madeAt : '', ckid: ck && ck.id != null ? ck.id : undefined };
+  if (t.kind !== 'devices' && pre) d.src = preKey(pre);
+  if (from === null) d.fresh = true;                  // another equipment: the office's sheet of the first one does not fill it
   S.drafts[d.sid] = d; saveDrafts();
   openDraft(d.sid, 'forms');
 }
@@ -6573,7 +6609,7 @@ function stats(t, a) {
 
 function drawEditor() {
   const e = S.edit, d = S.drafts[e.sid], t = form(d.key), a = d.answers;
-  e.od = odOf(d, d.visit, d.key, d.label);
+  e.od = odOf(d, d.visit, d.key, d.label, normK((d.header || {}).tag));
   const pages = pagesOf(t); if (e.page >= pages.length) e.page = pages.length - 1;
   const pg = pages[e.page], last = e.page === pages.length - 1;
   const inDevice = pg.k === 'devices' && e.dev >= 0 && a.rows[e.dev];
@@ -6594,7 +6630,7 @@ function drawEditor() {
     const nn = inDevice ? Object.values(a.rows[e.dev].c || {}).filter(v => v === 'N').length : st.n;
     return `<div class="sumline"><span><b class="n">${done}</b> of <b class="n">${total}</b> answered</span>${nn ? `<span class="def">${SVG.alert}${nn} ${nn === 1 ? 'Defect' : 'Defects'}</span>` : ''}</div>`; })() : '';
   $('app').innerHTML = `<header class="edh"><div class="bar"><button class="pen big-back" id="eTop" aria-label="Close">${SVG.left}</button>
-      <div class="sp"><h1>${esc(title)}</h1><small>${esc(t.name)}${d.label ? ' · ' + esc(d.label) : ''} · ${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</small></div>
+      <div class="sp"><h1>${esc(title)}</h1><small>${esc(t.name)}${eqTail(d)} · ${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</small></div>
       <button class="pill n" id="eStat" title="${esc(statText(t, st))}" aria-label="Go to a part of the checklist">${esc(pill)}${SVG.list}</button>${sendBtn(true)}</div>
     <div class="pbw"><div class="pbar" id="eMap"><div class="prog"><i style="width:${pct}%"></i></div><div class="pt"><span>Step ${e.page + 1} of ${pages.length}</span><span>${esc(statText(t, st))}</span></div></div></div></header>
   <main id="eBody" class="ed ${pg.k === 'start' ? 'ed-start' : ''}">${e.land ? `<div class="land">${SVG.right}<span>${e.land}</span></div>` : ''}${html}<input type="file" id="ckCam" accept="image/*" capture="environment"></main>
@@ -6639,9 +6675,9 @@ const refOf = t => { const r = S.list && S.list.refs; return r && typeof r[t.key
 const devKey = r => { const f = (r && r.f) || {}; for (const k of ['tag', 'loc', 'addr', 'zone', 'desc']) { const v = String(f[k] || '').trim(); if (v) return v.toLowerCase(); } return ''; };
 function visitOf(d, no) { const c = siteOf(d); return c && (c.visits || []).find(v => v.no === no); }
 /** The open defects of a form (and its name) on a visit. */
-function odOf(d, no, key, label) {
+function odOf(d, no, key, label, tag) {
   const v = visitOf(d, no);
-  return ((v && v.od) || []).filter(o => o.k === key && (o.l || '').toLowerCase() === (label || '').toLowerCase());
+  return ((v && v.od) || []).filter(o => o.k === key && (o.l || '').toLowerCase() === (label || '').toLowerCase() && (!o.g || o.g === tag));
 }
 const odNote = o => `<div class="odn">Open since visit #${esc(o.s)}${o.r ? ': ' + esc(o.r) : ''}<small>Pass = fixed now · Fail = still there</small></div>`;
 
@@ -6649,7 +6685,7 @@ function startHtml(t, d) {
   const visit = siteOf(d) || (onSite(d, S.contract) ? S.contract : {});
   const v = (visit.visits || []).find(x => x.no === d.visit) || {};
   const cks = (v.ck || []).filter(x => x.k === d.key);
-  const twin = (d.ckid != null && cks.find(x => x.id === d.ckid)) || cks.find(x => (x.l || '').toLowerCase() === (d.label || '').toLowerCase()) || (t.kind === 'devices' && !d.label ? cks[0] : null);
+  const twin = (d.ckid != null && cks.find(x => x.id === d.ckid)) || cks.find(x => lowS(x.l) === lowS(d.label) && (t.kind === 'devices' || !normK(d.header.tag) || !normK((x.h || {}).tag) || normK(d.header.tag) === normK(x.h.tag))) || (t.kind === 'devices' && !d.label ? cks[0] : null);
   const fromOthers = Object.values(d.answers.items).some(x => x.b && x.b !== S.name) || d.answers.rows.some(r => r.b && r.b !== S.name);
   const sh = shareOf(d), where = sh.k === 'ready' ? ' It waits in the next WhatsApp file: press Send at the top.' : sh.k === 'sent' ? ` Last sent ${esc(day(sh.at))}.` : sh.k === 'office' ? ' The office has it.' : '';
   return `${d.st === 'progress' ? `<div class="note">This checklist is in progress.${where}${fromOthers ? ' What others did before is filled.' : ''} Fill what you do today, then press Not yet or Finished.</div>`
@@ -6815,7 +6851,7 @@ function reviewHtml(t, d) {
       ${t.kind === 'devices' ? `<div><b class="n">${s.rows}</b><span>${t.checks.length ? 'devices' : 'lines'}</span></div>` : `<div><b class="n">${s.done}/${s.total}</b><span>answered</span></div>`}
       <div class="y"><b class="n">${s.y}</b><span>Pass</span></div><div class="nn2"><b class="n">${s.n}</b><span>Fail</span></div></div>
     ${nd ? `<div class="warn" style="margin-top:12px"><b>${nd} ${nd === 1 ? 'tag is' : 'tags are'} on more than one device.</b> A tag is on one device only: fix the tag of the wrong one. <b>Finished</b> opens when they are fixed.<ul class="nl">${Object.values(dups).slice(0, 20).map(xs => `<li>${xs.map(j => esc(rowName(t, d.answers.rows[j], j))).join(' · ')}</li>`).join('')}${cross.slice(0, 20).map(x => `<li>${esc(x.tag)}: also in ${esc(x.where)}</li>`).join('')}</ul></div>` : ''}
-    ${emp.tags ? `<div class="warn" style="margin-top:12px">${t.kind === 'devices' ? `${emp.tags} ${emp.tags === 1 ? 'device has' : 'devices have'} no tag.` : 'The equipment has no tag (step 1).'} A tag is a must: <b>Finished</b> opens when it is typed.</div>` : ''}
+    ${emp.tags ? `<div class="warn" style="margin-top:12px">${t.kind === 'devices' ? `${emp.tags} ${emp.tags === 1 ? 'device has' : 'devices have'} no tag.` : 'The equipment has no tag (step 1).'} A tag is a must: ${t.kind === 'devices' ? '<b>Finished</b> opens' : '<b>Not yet</b> and <b>Finished</b> work'} when it is typed.</div>` : ''}
     ${emp.n - (emp.tags || 0) ? `<div class="warn" style="margin-top:12px">${emp.n - (emp.tags || 0)} ${t.kind === 'devices' ? (emp.n === 1 ? 'check is' : 'checks are') : (emp.n === 1 ? 'item is' : 'items are')} still empty. <b>Finished</b> opens when each one has Pass, Fail or N/A. If you come back another day: <b>Not yet</b>.</div>` : ''}
     ${nList.length ? `<p class="defh">${SVG.alert}<b>Defects</b></p><ul class="nl">${nList.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 </div>
@@ -6863,7 +6899,7 @@ function wireEditor(d, t, pages) {
   on('eDup', () => { const xs = Object.values(dupTags(t, a))[0] || crossTags(d, t).slice(0, 1).map(x => [x.i])[0]; if (!xs) return;
     if (xs[0] < 0) { S.edit.page = 0; S.edit.dev = -1; window.scrollTo(0, 0); drawEditor(); const h = document.querySelector('[data-h="tag"]'); if (h) h.focus(); return toast('This tag is on another one: type the tag in front of you'); } S.edit.page = pages.findIndex(p => p.k === 'devices'); S.edit.dev = xs[xs.length - 1]; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor(); });
   on('eEmpty', () => { const x = emptyOf(t, a, d); if (x.page < 0) return; S.edit.page = x.page; S.edit.dev = x.dev; S.edit.devQ = ''; window.scrollTo(0, 0); drawEditor();
-    if (x.why === 'tag') { const el = document.querySelector(t.kind === 'devices' ? '#eBody input[data-f="tag"]' : '[data-h="tag"]'); if (el) el.focus(); return toast('Type the tag first: it is a must'); }
+    if (x.why === 'tag') { const el = document.querySelector(t.kind === 'devices' ? '#eBody input[data-f="tag"]' : '[data-h="tag"]'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } return toast('Type the tag first: it is a must'); }
     toast(`${x.n} still empty: Pass, Fail or N/A`); });
   on('eLater', () => sendChecklist(d, t, 'progress'));
   on('eDel', () => dialog(`<h3>Delete this checklist?</h3><p class="muted small">${delNote}</p>
@@ -7063,6 +7099,12 @@ async function sendChecklist(d, t, st) {
   const anyPh = Object.values(sheet.answers.items).some(x => x.ph);
   if (t.kind === 'devices' ? !sheet.answers.rows.length : !s.done && !anyPh) return toast(t.kind === 'devices' ? 'Add at least one device' : 'Answer at least one item', true);
   if (st === 'done' && (Object.keys(dupTags(t, d.answers)).length || crossTags(d, t).length)) return toast('A tag is on more than one device: fix it first', true);
+  // v0.41.36: the tag of an equipment (alarm valve, FM-200 ...) is a must for Not yet too: without it the office can not tell which one it is
+  if (t.kind !== 'devices' && !normK((d.header || {}).tag)) {
+    S.edit.page = 0; S.edit.dev = -1; window.scrollTo(0, 0); drawEditor();
+    const el = document.querySelector('[data-h="tag"]'); if (el) { const ac = el.closest('details'); if (ac) ac.open = true; el.focus(); el.scrollIntoView({ block: 'center' }); }
+    return toast('Type the equipment tag first: it is a must', true);
+  }
   if (st === 'done' && emptyOf(t, d.answers, d).tags) return toast('A tag is missing: type it first', true);
   if (st === 'done' && emptyOf(t, d.answers, d).n) return toast('Some answers are still empty: fill them (Pass, Fail or N/A), or press Not yet', true);
   document.querySelectorAll('#eDone,#eLater').forEach(b => { b.disabled = true; });
@@ -7128,9 +7170,9 @@ function mineHtml() {
     : `<div class="empty"><div class="big">${SVG.ok}</div>Nothing is waiting to send.<br><span class="small">Photos you save and checklists you send show here.</span></div>
       <div class="actions col"><button class="btn pri big" id="sHome">Back to start</button></div>`}</div>
   ${open.length ? `<div class="warn" id="notFin">${open.length} ${open.length === 1 ? 'checklist of this visit is' : 'checklists of this visit are'} not finished: ${open.length === 1 ? 'it stays' : 'they stay'} on this phone and ${open.length === 1 ? 'does' : 'do'} not go in the file. The finished ones go now; you or another technician can finish the rest.</div>
-      <div class="card" id="mineList3">${open.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
+      <div class="card" id="mineList3">${open.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${eqTail(d)}</b>
         <span class="small muted">${d.st === 'progress' ? 'Not yet: not finished' : d.sentAt ? 'Changed after you finished it' : 'Not finished'}</span></div><button class="btn sm" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>` : ''}
-  ${dr.length && !waiting && !open.length ? `<div class="warn">${dr.length} ${dr.length === 1 ? 'checklist is' : 'checklists are'} not sent yet, so ${dr.length === 1 ? 'it does' : 'they do'} not go in the file. Open ${dr.length === 1 ? 'it' : 'them'} and press Yes, finished or Not yet:</div><div class="card" id="mineList">${dr.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${d.label ? ' · ' + esc(d.label) : ''}</b>
+  ${dr.length && !waiting && !open.length ? `<div class="warn">${dr.length} ${dr.length === 1 ? 'checklist is' : 'checklists are'} not sent yet, so ${dr.length === 1 ? 'it does' : 'they do'} not go in the file. Open ${dr.length === 1 ? 'it' : 'them'} and press Yes, finished or Not yet:</div><div class="card" id="mineList">${dr.map(d => { const t = form(d.key); return `<div class="row"><span class="ic">${SVG.list}</span><div class="t"><b>${esc(t ? t.name : d.key)}${eqTail(d)}</b>
       <span class="small muted">${esc(pnShow(d.pn))} · visit #${esc(d.visit)}</span></div><button class="btn sm" data-sid="${esc(d.sid)}">Open</button></div>`; }).join('')}</div>` : ''}
   ${rd.length ? `<details class="card"><summary class="sum">What is in the file (${rd.length})</summary><div id="mineList2">${rd.map(row).join('')}</div></details>` : ''}
   ${notGot.length && !waiting ? `<div class="warn" id="notGot">${notGot.length} sent ${notGot.length === 1 ? 'thing is' : 'things are'} not at the office in the list of ${esc(day(listAt))}. Maybe the file did not reach them.
